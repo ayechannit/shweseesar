@@ -2907,20 +2907,26 @@ app.get('/api/billing/vouchers/export', authenticateToken, async (req, res) => {
       SELECT v.voucher_number, to_char(v.created_at, 'YYYY-MM-DD HH24:MI') AS sale_date,
              p.patient_code, p.name AS patient_name, doc.name AS physician_name, v.payment_method,
              vi.item_type, vi.name AS item_name, l.name AS laboratory_name,
-             vi.quantity, vi.unit_price, vi.subtotal
+             vi.quantity, vi.unit_price, vi.subtotal,
+             v.id AS voucher_id, v.discount_amount, v.net_amount
       FROM vouchers v
       JOIN voucher_items vi ON vi.voucher_id = v.id
       LEFT JOIN laboratories l ON vi.laboratory_id = l.id
       LEFT JOIN patients p ON v.patient_id = p.id
       LEFT JOIN physicians doc ON v.physician_id = doc.id
       ${whereString}
-      ORDER BY v.created_at ASC, vi.id ASC
+      ORDER BY v.created_at ASC, v.id ASC, vi.id ASC
     `, queryParams);
 
     const csv = toCsv(
-      ['Voucher No', 'Sale Date', 'Patient Code', 'Patient Name', 'Physician', 'Payment Method', 'Item Type', 'Item Name', 'Laboratory', 'Qty', 'Unit Price', 'Subtotal'],
-      result.rows.map(r => [r.voucher_number, r.sale_date, r.patient_code, r.patient_name, r.physician_name, r.payment_method,
-        r.item_type, r.item_name, r.laboratory_name, r.quantity, r.unit_price, r.subtotal])
+      ['Voucher No', 'Sale Date', 'Patient Code', 'Patient Name', 'Physician', 'Payment Method', 'Item Type', 'Item Name', 'Laboratory', 'Qty', 'Unit Price', 'Subtotal', 'Voucher Discount', 'Net Amount'],
+      // Voucher-level discount / net amount shown once (on the voucher's first item row) so column totals stay correct
+      result.rows.map((r, i, all) => {
+        const first = i === 0 || all[i - 1].voucher_id !== r.voucher_id;
+        return [r.voucher_number, r.sale_date, r.patient_code, r.patient_name, r.physician_name, r.payment_method,
+          r.item_type, r.item_name, r.laboratory_name, r.quantity, r.unit_price, r.subtotal,
+          first ? r.discount_amount : '', first ? r.net_amount : ''];
+      })
     );
     return sendCsv(res, `sale_voucher_items_${stamp}.csv`, csv);
   } catch (err) {
@@ -3694,19 +3700,26 @@ app.get('/api/purchases/export', authenticateToken, async (req, res) => {
       SELECT p.invoice_number, to_char(p.created_at, 'YYYY-MM-DD HH24:MI') AS purchase_date,
              s.company_name AS supplier_name, si.item_code, si.name AS item_name, si.unit,
              pi.batch_number, to_char(pi.expiry_date, 'YYYY-MM-DD') AS expiry_date,
-             pi.quantity, pi.purchase_price, pi.sale_price, pi.subtotal
+             pi.quantity, pi.purchase_price, pi.sale_price, pi.subtotal,
+             p.id AS purchase_id, p.discount_amount,
+             (COALESCE(p.total_amount, 0) - COALESCE(p.discount_amount, 0)) AS net_amount
       FROM purchases p
       JOIN purchase_items pi ON pi.purchase_id = p.id
       LEFT JOIN stock_items si ON pi.item_id = si.id
       LEFT JOIN suppliers s ON p.supplier_id = s.id
       ${whereClause}
-      ORDER BY p.created_at ASC, pi.id ASC
+      ORDER BY p.created_at ASC, p.id ASC, pi.id ASC
     `, params);
 
     const csv = toCsv(
-      ['Invoice No', 'Purchase Date', 'Supplier', 'Item Code', 'Item Name', 'Unit', 'Batch No', 'Expiry Date', 'Qty', 'Purchase Price', 'Sale Price', 'Subtotal'],
-      result.rows.map(r => [r.invoice_number, r.purchase_date, r.supplier_name, r.item_code, r.item_name, r.unit,
-        r.batch_number, r.expiry_date, r.quantity, r.purchase_price, r.sale_price, r.subtotal])
+      ['Invoice No', 'Purchase Date', 'Supplier', 'Item Code', 'Item Name', 'Unit', 'Batch No', 'Expiry Date', 'Qty', 'Purchase Price', 'Sale Price', 'Subtotal', 'Voucher Discount', 'Net Amount'],
+      // Invoice-level discount / net amount shown once (on the invoice's first item row) so column totals stay correct
+      result.rows.map((r, i, all) => {
+        const first = i === 0 || all[i - 1].purchase_id !== r.purchase_id;
+        return [r.invoice_number, r.purchase_date, r.supplier_name, r.item_code, r.item_name, r.unit,
+          r.batch_number, r.expiry_date, r.quantity, r.purchase_price, r.sale_price, r.subtotal,
+          first ? r.discount_amount : '', first ? r.net_amount : ''];
+      })
     );
     return sendCsv(res, `purchase_voucher_items_${stamp}.csv`, csv);
   } catch (err) {
