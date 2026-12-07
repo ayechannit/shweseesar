@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Search, Plus, Trash2, Save, X, User, Package, Monitor, UserPlus, Calculator, Receipt, CreditCard, ChevronRight, AlertCircle, Calendar } from 'lucide-react';
 import AddPatientModal from '../../components/Modals/AddPatientModal';
+import SavingOverlay from '../../components/SavingOverlay';
 import { API_BASE } from '../../config';
 import apiRequest from '../../utils/api';
 
@@ -30,6 +31,7 @@ export default function VoucherEntry({ editVoucherId, onSave, onCancel }) {
   const [tcaDate, setTcaDate] = useState('');
   const [voucherDate, setVoucherDate] = useState(new Date().toISOString().split('T')[0]);
   const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false); // true only while the save request is running
 
   // --- Add Patient Modal State ---
   const [isAddPatientModalOpen, setIsAddPatientModalOpen] = useState(false);
@@ -314,6 +316,7 @@ export default function VoucherEntry({ editVoucherId, onSave, onCancel }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving) return; // ignore double submits while a save is in flight
     if (!selectedPatient) return alert('Please select a patient');
     if (selectedItems.length === 0) return alert('Please add at least one item');
 
@@ -324,7 +327,7 @@ export default function VoucherEntry({ editVoucherId, onSave, onCancel }) {
       return;
     }
 
-    setLoading(true);
+    setSaving(true);
     try {
       const url = editVoucherId ? `/billing/vouchers/${editVoucherId}` : '/billing/vouchers';
       const method = editVoucherId ? 'PUT' : 'POST';
@@ -355,7 +358,7 @@ export default function VoucherEntry({ editVoucherId, onSave, onCancel }) {
     } catch (err) {
       alert('Server error');
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
@@ -384,6 +387,7 @@ export default function VoucherEntry({ editVoucherId, onSave, onCancel }) {
 
   return (
     <div className="voucher-entry" style={{ animation: 'slideIn 0.3s ease-out' }}>
+      <SavingOverlay show={saving} message={editVoucherId ? 'Updating voucher...' : 'Saving voucher...'} />
       <form onSubmit={handleSubmit} onKeyDown={handleKeyDown}>
         {/* Header */}
         <div className="flex justify-between items-center mb-8">
@@ -789,8 +793,8 @@ export default function VoucherEntry({ editVoucherId, onSave, onCancel }) {
               </div>
             </div>
 
-            <button type="submit" className="btn btn-primary w-full shadow-md" style={{ height: '60px', fontSize: '1.25rem', fontWeight: 800, borderRadius: '12px' }} disabled={loading}>
-               {loading ? 'Processing...' : 'Complete Voucher'}
+            <button type="submit" className="btn btn-primary w-full shadow-md" style={{ height: '60px', fontSize: '1.25rem', fontWeight: 800, borderRadius: '12px' }} disabled={loading || saving}>
+               {saving ? 'Processing...' : 'Complete Voucher'}
             </button>
           </div>
           

@@ -62,7 +62,8 @@ export default function BillingPage() {
     todate: '',
     patientcode: '',
     patientname: '',
-    physician: ''
+    physician: '',
+    itemname: ''
   });
 
   useEffect(() => {
@@ -317,7 +318,8 @@ export default function BillingPage() {
       todate: '',
       patientcode: '',
       patientname: '',
-      physician: ''
+      physician: '',
+      itemname: ''
     });
     setPage(1);
     setTimeout(() => fetchVouchers(), 0);
@@ -391,6 +393,17 @@ export default function BillingPage() {
                     className="form-control"
                     placeholder="Search doctor"
                     value={filters.physician}
+                    onChange={handleFilterChange}
+                  />
+                </div>
+                <div>
+                  <label className="form-label">Item Name</label>
+                  <input
+                    type="text"
+                    name="itemname"
+                    className="form-control"
+                    placeholder="Search item"
+                    value={filters.itemname}
                     onChange={handleFilterChange}
                   />
                 </div>

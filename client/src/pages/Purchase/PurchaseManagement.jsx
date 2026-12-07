@@ -5,11 +5,13 @@ import { useAuth } from '../../context/AuthContext';
 import apiRequest from '../../utils/api';
 import { downloadFile } from '../../utils/download';
 import ExportMenu from '../../components/ExportMenu';
+import SavingOverlay from '../../components/SavingOverlay';
 
 export default function PurchaseManagement() {
   const { user } = useAuth();
   const [purchases, setPurchases] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false); // true only while a purchase save is running
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [activeDropdownId, setActiveDropdownId] = useState(null);
@@ -19,6 +21,7 @@ export default function PurchaseManagement() {
   const [toDate, setToDate] = useState('');
   const [invoiceNoFilter, setInvoiceNoFilter] = useState('');
   const [supplierFilter, setSupplierFilter] = useState('');
+  const [itemNameFilter, setItemNameFilter] = useState('');
 
   // Modals
   const [isEntryOpen, setIsEntryOpen] = useState(false);
@@ -92,8 +95,9 @@ export default function PurchaseManagement() {
       let url = `/purchases?page=${page}&limit=10`;
       if (fromDate) url += `&from_date=${fromDate}`;
       if (toDate) url += `&to_date=${toDate}`;
-      if (invoiceNoFilter) url += `&invoice_no=${invoiceNoFilter}`;
+      if (invoiceNoFilter) url += `&invoice_no=${encodeURIComponent(invoiceNoFilter)}`;
       if (supplierFilter) url += `&supplier_id=${supplierFilter}`;
+      if (itemNameFilter) url += `&item_name=${encodeURIComponent(itemNameFilter)}`;
 
       const res = await apiRequest(url);
       const data = await res.json();
@@ -114,13 +118,14 @@ export default function PurchaseManagement() {
     }
   };
 
-  // Export uses the current filters (date range, invoice no, supplier)
+  // Export uses the current filters (date range, invoice no, supplier, item name)
   const handleExport = async (mode) => {
     const params = new URLSearchParams({ mode });
     if (fromDate) params.append('from_date', fromDate);
     if (toDate) params.append('to_date', toDate);
     if (invoiceNoFilter) params.append('invoice_no', invoiceNoFilter);
     if (supplierFilter) params.append('supplier_id', supplierFilter);
+    if (itemNameFilter) params.append('item_name', itemNameFilter);
     const stamp = new Date().toISOString().slice(0, 10);
     const name = mode === 'items' ? `purchase_voucher_items_${stamp}.csv` : `purchase_vouchers_${stamp}.csv`;
     await downloadFile(`/purchases/export?${params.toString()}`, name);
@@ -131,6 +136,7 @@ export default function PurchaseManagement() {
     setToDate('');
     setInvoiceNoFilter('');
     setSupplierFilter('');
+    setItemNameFilter('');
     if (page === 1) {
       fetchPurchases();
     } else {
@@ -399,7 +405,8 @@ export default function PurchaseManagement() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
+    if (saving) return; // ignore double clicks while a save is in flight
+
     // Validation
     if (!supplierId) {
       alert("Please select a supplier.");
@@ -427,6 +434,7 @@ export default function PurchaseManagement() {
       created_at: purchaseDate
     };
 
+    setSaving(true);
     try {
       const url = isEditMode ? `/purchases/${editingId}` : '/purchases';
       const method = isEditMode ? 'PUT' : 'POST';
@@ -455,11 +463,14 @@ export default function PurchaseManagement() {
     } catch (err) {
       console.error(err);
       alert("Error saving purchase");
+    } finally {
+      setSaving(false);
     }
   };
 
   return (
     <div>
+      <SavingOverlay show={saving} message={isEditMode ? 'Updating purchase...' : 'Saving purchase...'} />
       <div className="page-header">
         <h1 className="page-title">Purchases</h1>
         <div className="header-actions" style={{ display: 'flex', gap: '0.5rem' }}>
@@ -492,6 +503,10 @@ export default function PurchaseManagement() {
                 <option key={s.id} value={s.id}>{s.company_name}</option>
               ))}
             </select>
+          </div>
+          <div className="form-group" style={{ margin: 0 }}>
+            <label className="form-label" style={{ fontSize: '0.8rem' }}>Item Name</label>
+            <input type="text" className="form-control" placeholder="Search Item..." value={itemNameFilter} onChange={e => setItemNameFilter(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') handleSearch(); }} />
           </div>
           <div style={{ display: 'flex', gap: '0.5rem' }}>
             <button className="btn btn-primary" onClick={handleSearch} style={{ flex: 1 }}>
@@ -1029,7 +1044,8 @@ export default function PurchaseManagement() {
                   <button 
                     type="button" 
                     onClick={handleSubmit}
-                    style={{ 
+                    disabled={saving}
+                    style={{
                       width: '100%', padding: '1rem', backgroundColor: '#10b981', color: 'white', border: 'none', 
                       borderRadius: '0.75rem', fontSize: '1.125rem', fontWeight: 800, cursor: 'pointer', 
                       boxShadow: '0 10px 15px -3px rgba(16, 185, 129, 0.3)', transition: 'all 0.2s',

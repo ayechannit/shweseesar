@@ -1,8 +1,11 @@
 const express = require('express');
 const cors = require('cors');
 const db = require('./db');
+const requestLog = require('./requestLog');
 const multer = require('multer');
 const csv = require('csv-parser');
+// csv-parser header mapper: drop the UTF-8 BOM (Excel "CSV UTF-8" and our own exports add one) and stray spaces
+const csvHeader = ({ header }) => header.replace(/^﻿/, '').trim();
 const fs = require('fs');
 const path = require('path');
 const bcrypt = require('bcryptjs');
@@ -33,6 +36,11 @@ const upload = multer({ storage: storage });
 const s3Upload = multer({ storage: multer.memoryStorage() });
 
 app.use(cors());
+
+// Time every API request (total time, DB query count, DB time) and store it in api_request_logs.
+// Slow requests are also printed as [SLOW] in `pm2 logs shweseesar-api`. See server/requestLog.js.
+app.use('/api', requestLog.middleware);
+
 app.use(express.json());
 app.use('/uploads', express.static(uploadDir));
 
@@ -1977,18 +1985,13 @@ app.get('/api/stock/items/export', authenticateToken, async (req, res) => {
     `;
     const result = await db.query(query);
     
-    let csvData = 'Item Code,Name,Category,Subcategory,Unit,Min Stock Level,Purchase Price,Sale Price,Current Stock\n';
-    result.rows.forEach(row => {
-      const name = `"${row.name || ''}"`;
-      const cat = `"${row.category || ''}"`;
-      const subcat = `"${row.subcategory || ''}"`;
-      
-      csvData += `${row.item_code || ''},${name},${cat},${subcat},${row.unit || ''},${row.min_stock_level || 0},${row.default_purchase_price || 0},${row.default_sale_price || 0},${row.current_stock || 0}\n`;
-    });
-
-    res.header('Content-Type', 'text/csv');
-    res.attachment('stock_items.csv');
-    res.send(csvData);
+    // toCsv quotes every field that needs it (item codes/names can contain commas or quotes)
+    const csvData = toCsv(
+      ['Item Code', 'Name', 'Category', 'Subcategory', 'Unit', 'Min Stock Level', 'Purchase Price', 'Sale Price', 'Current Stock'],
+      result.rows.map(row => [row.item_code, row.name, row.category, row.subcategory, row.unit,
+        row.min_stock_level || 0, row.default_purchase_price || 0, row.default_sale_price || 0, row.current_stock || 0])
+    );
+    sendCsv(res, 'stock_items.csv', csvData);
   } catch (err) {
     console.error('CSV Export error:', err);
     res.status(500).json({ error: 'Failed to export CSV' });
@@ -2014,7 +2017,7 @@ app.post('/api/stock/items/import', authenticateToken, upload.single('file'), (r
 
   const results = [];
   fs.createReadStream(req.file.path)
-    .pipe(csv())
+    .pipe(csv({ mapHeaders: csvHeader }))
     .on('data', (data) => results.push(data))
     .on('end', async () => {
       // Delete temp file
@@ -2578,19 +2581,13 @@ app.get('/api/pricing/export', authenticateToken, async (req, res) => {
     `;
     const result = await db.query(query);
     
-    let csvData = 'Item Code,Item Name,Category,Subcategory,Purchase Price,Sale Price,Pricing Method,Markup Percentage\n';
-    result.rows.forEach(row => {
-      // Escape commas in names
-      const name = `"${row.item_name || ''}"`;
-      const cat = `"${row.category || ''}"`;
-      const subcat = `"${row.subcategory || ''}"`;
-      
-      csvData += `${row.item_code || ''},${name},${cat},${subcat},${row.default_purchase_price},${row.default_sale_price},${row.pricing_method},${row.markup_percentage}\n`;
-    });
-
-    res.header('Content-Type', 'text/csv');
-    res.attachment('stock_pricing.csv');
-    res.send(csvData);
+    // toCsv quotes every field that needs it (item codes/names can contain commas or quotes)
+    const csvData = toCsv(
+      ['Item Code', 'Item Name', 'Category', 'Subcategory', 'Purchase Price', 'Sale Price', 'Pricing Method', 'Markup Percentage'],
+      result.rows.map(row => [row.item_code, row.item_name, row.category, row.subcategory,
+        row.default_purchase_price, row.default_sale_price, row.pricing_method, row.markup_percentage])
+    );
+    sendCsv(res, 'stock_pricing.csv', csvData);
   } catch (err) {
     console.error('CSV Export error:', err);
     res.status(500).json({ error: 'Failed to export CSV' });
@@ -2605,7 +2602,7 @@ app.post('/api/pricing/import', authenticateToken, upload.single('file'), (req, 
 
   const results = [];
   fs.createReadStream(req.file.path)
-    .pipe(csv())
+    .pipe(csv({ mapHeaders: csvHeader }))
     .on('data', (data) => results.push(data))
     .on('end', async () => {
       // Delete temp file
@@ -2882,7 +2879,7 @@ const sendCsv = (res, filename, csv) => {
 
 // Shared filters for sale voucher list & export
 const buildVoucherFilters = (query) => {
-  const { voucherno, fromdate, todate, patientcode, patientname, physician } = query;
+  const { voucherno, fromdate, todate, patientcode, patientname, physician, itemname } = query;
   const whereClauses = [];
   const queryParams = [];
 
@@ -2909,6 +2906,11 @@ const buildVoucherFilters = (query) => {
   if (physician) {
     queryParams.push(`%${physician}%`);
     whereClauses.push(`doc.name ILIKE $${queryParams.length}`);
+  }
+  if (itemname) {
+    // Vouchers that contain at least one item whose name matches
+    queryParams.push(`%${itemname}%`);
+    whereClauses.push(`EXISTS (SELECT 1 FROM voucher_items vif WHERE vif.voucher_id = v.id AND vif.name ILIKE $${queryParams.length})`);
   }
 
   const whereString = whereClauses.length > 0 ? `WHERE ${whereClauses.join(' AND ')}` : '';
@@ -3691,7 +3693,7 @@ app.post('/api/billing/referrals/bulk-pay', authenticateToken, async (req, res) 
 // GET: All purchases (paginated with filters)
 // GET: Export purchase vouchers to CSV (mode=summary | items)
 app.get('/api/purchases/export', authenticateToken, async (req, res) => {
-  const { from_date, to_date, invoice_no, supplier_id } = req.query;
+  const { from_date, to_date, invoice_no, supplier_id, item_name } = req.query;
   const mode = req.query.mode === 'items' ? 'items' : 'summary';
 
   try {
@@ -3712,6 +3714,11 @@ app.get('/api/purchases/export', authenticateToken, async (req, res) => {
     if (supplier_id) {
       params.push(supplier_id);
       whereClause += ` AND p.supplier_id = $${params.length}`;
+    }
+    if (item_name) {
+      // Invoices that contain at least one item whose name or code matches
+      params.push(`%${item_name}%`);
+      whereClause += ` AND EXISTS (SELECT 1 FROM purchase_items pif JOIN stock_items sif ON pif.item_id = sif.id WHERE pif.purchase_id = p.id AND (sif.name ILIKE $${params.length} OR sif.item_code ILIKE $${params.length}))`;
     }
     const stamp = new Date().toISOString().slice(0, 10);
 
@@ -3768,7 +3775,7 @@ app.get('/api/purchases/export', authenticateToken, async (req, res) => {
 });
 
 app.get('/api/purchases', authenticateToken, async (req, res) => {
-  const { page = 1, limit = 10, from_date, to_date, invoice_no, supplier_id } = req.query;
+  const { page = 1, limit = 10, from_date, to_date, invoice_no, supplier_id, item_name } = req.query;
   const offset = (parseInt(page) - 1) * parseInt(limit);
 
   try {
@@ -3795,6 +3802,12 @@ app.get('/api/purchases', authenticateToken, async (req, res) => {
     if (supplier_id) {
       whereClause += ` AND p.supplier_id = $${paramIndex}`;
       params.push(supplier_id);
+      paramIndex++;
+    }
+    if (item_name) {
+      // Invoices that contain at least one item whose name or code matches
+      whereClause += ` AND EXISTS (SELECT 1 FROM purchase_items pif JOIN stock_items sif ON pif.item_id = sif.id WHERE pif.purchase_id = p.id AND (sif.name ILIKE $${paramIndex} OR sif.item_code ILIKE $${paramIndex}))`;
+      params.push(`%${item_name}%`);
       paramIndex++;
     }
 
@@ -4594,6 +4607,8 @@ app.get('/api/notifications/alerts', authenticateToken, async (req, res) => {
 });
 
 if (require.main === module) {
+  // Start request timing (instruments DB queries, creates api_request_logs if missing). Never blocks startup.
+  requestLog.init(db.pool).catch(err => console.warn('[API LOG] init failed:', err.message));
   app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
   });
