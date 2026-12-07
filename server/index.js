@@ -1047,8 +1047,121 @@ app.get('/api/dashboard/executive', authenticateToken, async (req, res) => {
   }
 });
 
+// Shared patient-list query for the Patient Dashboard and its CSV export.
+// Pass limit/offset to paginate; omit them to get every matching patient.
+// Returns { sql, params, orderBy } where orderBy is the output column the list is sorted by (DESC).
+const buildPatientDashboardQuery = (query, { limit, offset } = {}) => {
+  const { search, physicianId, fromDate, toDate, showAllPatients, isNewToday, isTotalTca } = query;
+  const params = [];
+  let paramIndex = 1;
+
+  // Base conditions for the patient
+  const patientConditions = [];
+  if (search) {
+    patientConditions.push(`(p.name ILIKE $${paramIndex} OR p.patient_code ILIKE $${paramIndex} OR p.phone_number ILIKE $${paramIndex})`);
+    params.push(`%${search}%`);
+    paramIndex++;
+  }
+
+  if (isNewToday === 'true') {
+    patientConditions.push('DATE(p.created_at) = CURRENT_DATE');
+  }
+
+  const paginate = limit !== undefined && offset !== undefined;
+  let sql;
+  let orderBy;
+
+  // Determine if we need to join with vouchers for filtering
+  const needsVoucherJoin = physicianId || (showAllPatients !== 'true' && (fromDate || toDate)) || isTotalTca === 'true';
+
+  if (needsVoucherJoin) {
+    // If we are filtering by TCA date or physician, we need to base the list on the vouchers that MATCH those filters.
+    const voucherConditions = [];
+
+    if (showAllPatients !== 'true' || isTotalTca === 'true') {
+      voucherConditions.push('v.tca_date IS NOT NULL'); // Implicitly care about TCA unless "Show All Patients" is checked
+    }
+
+    if (physicianId) {
+      voucherConditions.push(`v.physician_id = $${paramIndex}`);
+      params.push(physicianId);
+      paramIndex++;
+    }
+
+    if (isTotalTca === 'true') {
+      voucherConditions.push('v.tca_date >= CURRENT_DATE');
+    } else if (showAllPatients !== 'true') {
+      if (fromDate) {
+        voucherConditions.push(`v.tca_date >= $${paramIndex}`);
+        params.push(fromDate);
+        paramIndex++;
+      }
+      if (toDate) {
+        voucherConditions.push(`v.tca_date <= $${paramIndex}`);
+        params.push(toDate);
+        paramIndex++;
+      }
+    }
+
+    const patientWhere = patientConditions.length > 0 ? `AND ${patientConditions.join(' AND ')}` : '';
+    const combinedVoucherConditions = voucherConditions.length > 0 ? `WHERE ${voucherConditions.join(' AND ')} ${patientWhere}` : (patientWhere ? `WHERE ${patientWhere.substring(4)}` : '');
+
+    // Use DISTINCT ON patient_id, ordered by the TCA date that matches, or created_at
+    const innerQuery = `
+      SELECT DISTINCT ON (v.patient_id)
+        p.id as patient_id,
+        p.name as patient_name,
+        p.patient_code,
+        p.phone_number,
+        p.created_at as registered_at,
+        v.created_at as last_visit_date,
+        v.voucher_number,
+        ph.name as physician_name,
+        v.tca_date
+      FROM vouchers v
+      JOIN patients p ON v.patient_id = p.id
+      LEFT JOIN physicians ph ON v.physician_id = ph.id
+      ${combinedVoucherConditions}
+      ORDER BY v.patient_id, v.created_at DESC
+    `;
+
+    // Wrapping it to allow proper ordering by created_at overall
+    sql = `
+      WITH FilteredVouchers AS (${innerQuery})
+      SELECT * FROM FilteredVouchers
+      ORDER BY last_visit_date DESC
+      ${paginate ? `LIMIT $${paramIndex} OFFSET $${paramIndex + 1}` : ''}
+    `;
+    orderBy = 'last_visit_date';
+  } else {
+    // Default view OR showAllPatients is true (with NO physician selected): just show recent patients and their absolute latest info
+    const whereSql = patientConditions.length > 0 ? `WHERE ${patientConditions.join(' AND ')}` : '';
+
+    sql = `
+      SELECT
+        p.id as patient_id,
+        p.name as patient_name,
+        p.patient_code,
+        p.phone_number,
+        p.created_at as registered_at,
+        (SELECT v.created_at FROM vouchers v WHERE v.patient_id = p.id ORDER BY v.created_at DESC LIMIT 1) as last_visit_date,
+        (SELECT v.voucher_number FROM vouchers v WHERE v.patient_id = p.id ORDER BY v.created_at DESC LIMIT 1) as voucher_number,
+        (SELECT ph.name FROM vouchers v LEFT JOIN physicians ph ON v.physician_id = ph.id WHERE v.patient_id = p.id ORDER BY v.created_at DESC LIMIT 1) as physician_name,
+        (SELECT v.tca_date FROM vouchers v WHERE v.patient_id = p.id ORDER BY v.created_at DESC LIMIT 1) as tca_date
+      FROM patients p
+      ${whereSql}
+      ORDER BY p.created_at DESC
+      ${paginate ? `LIMIT $${paramIndex} OFFSET $${paramIndex + 1}` : ''}
+    `;
+    orderBy = 'registered_at';
+  }
+
+  if (paginate) params.push(limit, offset);
+  return { sql, params, orderBy };
+};
+
 app.get('/api/dashboard/patients', authenticateToken, async (req, res) => {
-  const { search, physicianId, fromDate, toDate, showAllPatients, isNewToday, isTotalTca, limit = 50, page = 1 } = req.query;
+  const { limit = 50, page = 1 } = req.query;
   const offset = (page - 1) * limit;
 
   try {
@@ -1069,113 +1182,13 @@ app.get('/api/dashboard/patients', authenticateToken, async (req, res) => {
     const tomorrow = new Date(today.getTime() - (today.getTimezoneOffset() * 60000));
     tomorrow.setDate(tomorrow.getDate() + 1);
     const tomorrowStr = tomorrow.toISOString().split('T')[0];
-    
+
     const tomorrowTcaRes = await db.query('SELECT COUNT(DISTINCT patient_id) FROM vouchers WHERE tca_date = $1', [tomorrowStr]);
     const tomorrowTcaCount = parseInt(tomorrowTcaRes.rows[0].count);
 
-
     // 5. Get Patient List (with search filtering)
-    let listQuery = '';
-    const params = [];
-    let paramIndex = 1;
-
-    // Base conditions for the patient
-    let patientConditions = [];
-    if (search) {
-      patientConditions.push(`(p.name ILIKE $${paramIndex} OR p.patient_code ILIKE $${paramIndex} OR p.phone_number ILIKE $${paramIndex})`);
-      params.push(`%${search}%`);
-      paramIndex++;
-    }
-
-    if (isNewToday === 'true') {
-      patientConditions.push('DATE(p.created_at) = CURRENT_DATE');
-    }
-
-    // Determine if we need to join with vouchers for filtering
-    const needsVoucherJoin = physicianId || (showAllPatients !== 'true' && (fromDate || toDate)) || isTotalTca === 'true';
-
-    if (needsVoucherJoin) {
-      // If we are filtering by TCA date or physician, we need to base the list on the vouchers that MATCH those filters.
-      let voucherConditions = [];
-      
-      if (showAllPatients !== 'true' || isTotalTca === 'true') {
-         voucherConditions.push('v.tca_date IS NOT NULL'); // Implicitly care about TCA unless "Show All Patients" is checked
-      }
-      
-      if (physicianId) {
-        voucherConditions.push(`v.physician_id = $${paramIndex}`);
-        params.push(physicianId);
-        paramIndex++;
-      }
-
-      if (isTotalTca === 'true') {
-        voucherConditions.push('v.tca_date >= CURRENT_DATE');
-      } else if (showAllPatients !== 'true') {
-        if (fromDate) {
-          voucherConditions.push(`v.tca_date >= $${paramIndex}`);
-          params.push(fromDate);
-          paramIndex++;
-        }
-        if (toDate) {
-          voucherConditions.push(`v.tca_date <= $${paramIndex}`);
-          params.push(toDate);
-          paramIndex++;
-        }
-      }
-
-      let patientWhere = patientConditions.length > 0 ? `AND ${patientConditions.join(' AND ')}` : '';
-      let combinedVoucherConditions = voucherConditions.length > 0 ? `WHERE ${voucherConditions.join(' AND ')} ${patientWhere}` : (patientWhere ? `WHERE ${patientWhere.substring(4)}` : '');
-
-      // Use DISTINCT ON patient_id, ordered by the TCA date that matches, or created_at
-      listQuery = `
-        SELECT DISTINCT ON (v.patient_id)
-          p.id as patient_id, 
-          p.name as patient_name, 
-          p.patient_code, 
-          p.phone_number,
-          v.created_at as last_visit_date,
-          v.voucher_number,
-          ph.name as physician_name,
-          v.tca_date
-        FROM vouchers v
-        JOIN patients p ON v.patient_id = p.id
-        LEFT JOIN physicians ph ON v.physician_id = ph.id
-        ${combinedVoucherConditions}
-        ORDER BY v.patient_id, v.created_at DESC
-      `;
-      
-      // Wrapping it to allow proper ordering by created_at overall
-      listQuery = `
-        WITH FilteredVouchers AS (${listQuery})
-        SELECT * FROM FilteredVouchers
-        ORDER BY last_visit_date DESC
-        LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
-      `;
-
-    } else {
-      // Default view OR showAllPatients is true (with NO physician selected): just show recent patients and their absolute latest info
-      let whereSql = patientConditions.length > 0 ? `WHERE ${patientConditions.join(' AND ')}` : '';
-      
-      listQuery = `
-        SELECT 
-          p.id as patient_id, 
-          p.name as patient_name, 
-          p.patient_code, 
-          p.phone_number,
-          (SELECT v.created_at FROM vouchers v WHERE v.patient_id = p.id ORDER BY v.created_at DESC LIMIT 1) as last_visit_date,
-          (SELECT v.voucher_number FROM vouchers v WHERE v.patient_id = p.id ORDER BY v.created_at DESC LIMIT 1) as voucher_number,
-          (SELECT ph.name FROM vouchers v LEFT JOIN physicians ph ON v.physician_id = ph.id WHERE v.patient_id = p.id ORDER BY v.created_at DESC LIMIT 1) as physician_name,
-          (SELECT v.tca_date FROM vouchers v WHERE v.patient_id = p.id ORDER BY v.created_at DESC LIMIT 1) as tca_date
-        FROM patients p
-        ${whereSql}
-        ORDER BY p.created_at DESC 
-        LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
-      `;
-    }
-
-    params.push(limit, offset);
-
-    const patientsRes = await db.query(listQuery, params);
+    const { sql, params } = buildPatientDashboardQuery(req.query, { limit, offset });
+    const patientsRes = await db.query(sql, params);
 
     res.json({
       totalCount,
@@ -1188,6 +1201,32 @@ app.get('/api/dashboard/patients', authenticateToken, async (req, res) => {
   } catch (err) {
     console.error('PATIENTS DASHBOARD ERROR:', err);
     res.status(500).json({ error: 'Failed to fetch patients dashboard data' });
+  }
+});
+
+// GET: Export the Patient Dashboard list to CSV (same filters as the screen, no pagination)
+app.get('/api/dashboard/patients/export', authenticateToken, authorize(['access_tca_dashboard']), async (req, res) => {
+  try {
+    const { sql, params, orderBy } = buildPatientDashboardQuery(req.query);
+    const result = await db.query(`
+      SELECT patient_code, patient_name, phone_number,
+             to_char(registered_at, 'YYYY-MM-DD') AS registered_date,
+             to_char(last_visit_date, 'YYYY-MM-DD HH24:MI') AS last_visit,
+             tca_date, voucher_number, physician_name
+      FROM (${sql}) q
+      ORDER BY ${orderBy} DESC
+    `, params);
+
+    const stamp = new Date().toISOString().slice(0, 10);
+    const csv = toCsv(
+      ['Patient Code', 'Patient Name', 'Phone Number', 'Registered Date', 'Last Visit Date', 'TCA Date', 'Last Voucher No', 'Last Attending Physician'],
+      result.rows.map(r => [r.patient_code, r.patient_name, r.phone_number, r.registered_date,
+        r.last_visit, r.tca_date, r.voucher_number, r.physician_name])
+    );
+    return sendCsv(res, `patients_${stamp}.csv`, csv);
+  } catch (err) {
+    console.error('PATIENTS EXPORT ERROR:', err);
+    res.status(500).json({ error: 'Failed to export patients' });
   }
 });
 

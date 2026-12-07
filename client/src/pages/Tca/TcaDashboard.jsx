@@ -1,13 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { Calendar, User, Search, Filter, FileText, Star, AlertCircle, RotateCcw } from 'lucide-react';
+import { Calendar, User, Search, Filter, FileText, Star, AlertCircle, RotateCcw, Download } from 'lucide-react';
 import PatientClinicalModal from '../../components/Modals/PatientClinicalModal';
 import { API_BASE } from '../../config';
 import apiRequest from '../../utils/api';
+import { downloadFile } from '../../utils/download';
 
 export default function PatientDashboard() {
   const [patients, setPatients] = useState([]);
   const [physicians, setPhysicians] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [exporting, setExporting] = useState(false);
   
   // Filters
   const [search, setSearch] = useState('');
@@ -102,6 +104,29 @@ export default function PatientDashboard() {
     }
   };
 
+  // Export every patient matching the current filters (not just the loaded page)
+  const handleExport = async () => {
+    setExporting(true);
+    try {
+      const queryParams = new URLSearchParams({
+        ...(search && { search }),
+        ...(physicianId && { physicianId }),
+        ...(showAllPatients ? {} : (fromDate && { fromDate })),
+        ...(showAllPatients ? {} : (toDate && { toDate })),
+        showAllPatients: showAllPatients ? 'true' : 'false',
+        isNewToday: isNewToday ? 'true' : 'false',
+        isTotalTca: isTotalTca ? 'true' : 'false'
+      });
+      const stamp = new Date().toISOString().slice(0, 10);
+      await downloadFile(`/dashboard/patients/export?${queryParams}`, `patients_${stamp}.csv`);
+    } catch (err) {
+      console.error('Patient export failed', err);
+      alert('Export failed');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const handleLoadMore = () => {
     const nextPage = page + 1;
     setPage(nextPage);
@@ -177,6 +202,16 @@ export default function PatientDashboard() {
           <h1 style={{ fontSize: '1.75rem', fontWeight: 800, color: '#0f172a', margin: '0 0 0.5rem 0' }}>Patient Dashboard</h1>
           <p style={{ color: '#64748b', margin: 0 }}>View and manage all registered patients and follow-ups.</p>
         </div>
+        <button
+          type="button"
+          className="btn btn-outline"
+          style={{ backgroundColor: 'white', height: '38px', fontSize: '0.8125rem' }}
+          onClick={handleExport}
+          disabled={exporting}
+          title="Export patients matching the current filters"
+        >
+          <Download size={16} /> {exporting ? 'Exporting...' : 'Export CSV'}
+        </button>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
