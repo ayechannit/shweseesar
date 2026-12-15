@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Edit2, Trash2, X, ChevronLeft, ChevronRight, Search, Filter } from 'lucide-react';
+import { Plus, Edit2, Trash2, X, ChevronLeft, ChevronRight, Search, Filter, CheckCircle2, Clock } from 'lucide-react';
 
 import apiRequest from '../../utils/api';
 import { API_BASE } from '../../config';
@@ -210,9 +210,9 @@ export default function ClinicReferralTransaction() {
 
       {/* Filters Section */}
       <div className="card" style={{ marginBottom: '1.5rem' }}>
-        <div className="filter-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: '1rem', padding: '1.5rem' }}>
+        <div className="filter-grid">
           <div>
-            <label className="form-label" style={{ fontSize: '0.8rem' }}>Patient Name</label>
+            <label className="form-label">Patient Name</label>
             <input 
               type="text" 
               className="form-control" 
@@ -223,7 +223,7 @@ export default function ClinicReferralTransaction() {
             />
           </div>
           <div>
-            <label className="form-label" style={{ fontSize: '0.8rem' }}>Refer Clinic</label>
+            <label className="form-label">Refer Clinic</label>
             <select 
               className="form-control" 
               name="refer_clinic_id"
@@ -237,7 +237,7 @@ export default function ClinicReferralTransaction() {
             </select>
           </div>
           <div>
-            <label className="form-label" style={{ fontSize: '0.8rem' }}>Visit Type</label>
+            <label className="form-label">Visit Type</label>
             <select 
               className="form-control"
               name="visit_type"
@@ -254,7 +254,7 @@ export default function ClinicReferralTransaction() {
             </select>
           </div>
           <div>
-            <label className="form-label" style={{ fontSize: '0.8rem' }}>Payment Status</label>
+            <label className="form-label">Payment Status</label>
             <select 
               className="form-control"
               name="payment_status"
@@ -267,7 +267,7 @@ export default function ClinicReferralTransaction() {
             </select>
           </div>
           <div>
-            <label className="form-label" style={{ fontSize: '0.8rem' }}>From Date</label>
+            <label className="form-label">From Date</label>
             <input 
               type="date" 
               className="form-control" 
@@ -277,7 +277,7 @@ export default function ClinicReferralTransaction() {
             />
           </div>
           <div>
-            <label className="form-label" style={{ fontSize: '0.8rem' }}>To Date</label>
+            <label className="form-label">To Date</label>
             <input 
               type="date" 
               className="form-control" 
@@ -286,8 +286,8 @@ export default function ClinicReferralTransaction() {
               onChange={handleFilterChange}
             />
           </div>
-          <div style={{ display: 'flex', alignItems: 'flex-end', gap: '0.5rem' }}>
-            <button className="btn btn-primary" style={{ flex: 1 }} onClick={applyFilters}>
+          <div className="filter-grid-actions">
+            <button className="btn btn-primary" onClick={applyFilters}>
               <Filter size={16} /> Filter
             </button>
             <button className="btn btn-outline" onClick={clearFilters}>
@@ -299,14 +299,20 @@ export default function ClinicReferralTransaction() {
 
       <div className="card">
         {/* Summary Totals */}
-        <div style={{ display: 'flex', gap: '1rem', padding: '1.5rem 1.5rem 0', borderBottom: '1px solid #e5e7eb', paddingBottom: '1.5rem' }}>
-          <div style={{ flex: 1, padding: '1rem', backgroundColor: '#ecfdf5', border: '1px solid #10b981', borderRadius: '0.5rem' }}>
-            <h3 style={{ margin: 0, color: '#065f46', fontSize: '0.9rem' }}>Paid Total</h3>
-            <p style={{ margin: 0, fontSize: '1.5rem', fontWeight: 'bold', color: '#047857' }}>{summary.paid.toFixed(2)}</p>
+        <div className="stat-grid" style={{ padding: '1rem 1.25rem', margin: 0, borderBottom: '1px solid var(--ui-border)' }}>
+          <div className="stat-card" style={{ boxShadow: 'none' }}>
+            <span className="stat-icon success"><CheckCircle2 size={18} /></span>
+            <span>
+              <span className="stat-label">Paid</span>
+              <span className="stat-value">{summary.paid.toLocaleString('en-US')}<span className="stat-unit">MMK</span></span>
+            </span>
           </div>
-          <div style={{ flex: 1, padding: '1rem', backgroundColor: '#fffbeb', border: '1px solid #f59e0b', borderRadius: '0.5rem' }}>
-            <h3 style={{ margin: 0, color: '#92400e', fontSize: '0.9rem' }}>Unpaid Total</h3>
-            <p style={{ margin: 0, fontSize: '1.5rem', fontWeight: 'bold', color: '#b45309' }}>{summary.unpaid.toFixed(2)}</p>
+          <div className="stat-card" style={{ boxShadow: 'none' }}>
+            <span className="stat-icon warning"><Clock size={18} /></span>
+            <span>
+              <span className="stat-label">Unpaid</span>
+              <span className="stat-value">{summary.unpaid.toLocaleString('en-US')}<span className="stat-unit">MMK</span></span>
+            </span>
           </div>
         </div>
 
@@ -322,10 +328,10 @@ export default function ClinicReferralTransaction() {
                     <th>Patient</th>
                     <th>Refer Clinic</th>
                     <th>Visit Type</th>
-                    <th>Commission Amount</th>
+                    <th className="num">Commission (MMK)</th>
                     <th>Status</th>
                     <th>Notes</th>
-                    <th>Actions</th>
+                    <th><span className="sr-only">Actions</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -343,40 +349,34 @@ export default function ClinicReferralTransaction() {
                         <td>{row.refer_clinic_name}</td>
                         <td>
                           {row.visit_type ? (
-                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem', justifyContent: 'center' }}>
+                            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
                               {row.visit_type.split(', ').map((vt) => (
-                                <span key={vt} className={`badge ${
-                                  vt === 'OPD' ? 'bg-blue-100 text-blue-800' : 
-                                  vt === 'OT' ? 'bg-purple-100 text-purple-800' : 
-                                  vt === 'ADMISSION' ? 'bg-red-100 text-red-800' : 
-                                  vt === 'ULTRASOUND' ? 'bg-yellow-100 text-yellow-800' : 
-                                  'bg-green-100 text-green-800'
-                                }`}>
-                                  {vt}
+                                <span key={vt} className="badge badge-info">
+                                  {vt === 'ULTRASOUND' ? 'Ultrasound' : vt === 'ADMISSION' ? 'Admission' : vt === 'XRAY' ? 'X-ray' : vt}
                                 </span>
                               ))}
                             </div>
                           ) : (
-                            <span className="badge bg-gray-100 text-gray-800">Pending</span>
+                            <span className="badge">Not set</span>
                           )}
                         </td>
-                        <td>{parseFloat(row.commission_amount).toFixed(2)}</td>
+                        <td className="num cell-strong">{(parseFloat(row.commission_amount) || 0).toLocaleString('en-US')}</td>
                         <td>
-                           <span className={`badge ${row.payment_status === 'Paid' ? 'bg-green-100 text-green-800' : 'bg-yellow-100 text-yellow-800'}`}>
+                          <span className={`badge ${row.payment_status === 'Paid' ? 'badge-success' : 'badge-warning'}`}>
                             {row.payment_status}
                           </span>
                         </td>
-                        <td>{row.notes || '-'}</td>
+                        <td className="cell-muted">{row.notes || '—'}</td>
                         <td>
-                          <div style={{ display: 'flex', gap: '0.5rem' }}>
+                          <div className="actions" style={{ justifyContent: 'flex-end' }}>
                             {!row.visit_type && (
-                              <button className="btn btn-outline" style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem' }} onClick={() => handleOpenUpdateModal(row)}>
-                                Set Visit Type
+                              <button className="action-btn" onClick={() => handleOpenUpdateModal(row)}>
+                                Set visit type
                               </button>
                             )}
                             {row.visit_type && row.payment_status === 'Pending' && (
-                              <button className="btn btn-primary" style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem' }} onClick={() => handleMarkAsPaid(row.id)}>
-                                Mark Paid
+                              <button className="action-btn view-btn" onClick={() => handleMarkAsPaid(row.id)}>
+                                <CheckCircle2 size={14} /> Mark paid
                               </button>
                             )}
                           </div>

@@ -17,6 +17,7 @@ export default function VoucherEntry({ editVoucherId, onSave, onCancel }) {
   // --- Search & UI ---
   const [patientSearch, setPatientSearch] = useState('');
   const [itemSearch, setItemSearch] = useState('');
+  const [activeItemIndex, setActiveItemIndex] = useState(0);
   const [showPatientResults, setShowPatientResults] = useState(false);
   const [showItemResults, setShowItemResults] = useState(false);
 
@@ -368,22 +369,53 @@ export default function VoucherEntry({ editVoucherId, onSave, onCancel }) {
     (p.patient_code && p.patient_code.toLowerCase().includes(patientSearch.toLowerCase()))
   ).slice(0, 10);
 
+  // Rank item matches so the best one is on top: exact code/name first, then
+  // "starts with", then "contains"; a match only in the category name comes last
+  // (e.g. "ab" is inside "LABORATORY TEST", which used to bury the item coded "AB").
+  const rankItemMatch = (q, code, name, extra = []) => {
+    if (!q) return null;
+    if (code === q) return 0;
+    if (name === q) return 1;
+    if (code.startsWith(q)) return 2;
+    if (name.startsWith(q)) return 3;
+    if (name.split(/[\s(/-]+/).some(w => w.startsWith(q))) return 4;
+    if (code.includes(q) || name.includes(q)) return 5;
+    if (extra.some(t => t.includes(q))) return 9;
+    return null;
+  };
+  const itemQuery = itemSearch.trim().toLowerCase();
   const filteredItems = [
-    ...stockItems.filter(i => {
-      const name = i.name || i.item_name || '';
-      const code = i.item_code || '';
-      const cat = i.category_name || '';
-      const sub = i.subcategory_name || '';
-      const search = itemSearch.toLowerCase();
-      return name.toLowerCase().includes(search) || 
-             code.toLowerCase().includes(search) || 
-             cat.toLowerCase().includes(search) || 
-             sub.toLowerCase().includes(search);
-    }).map(i => ({ ...i, type: 'ITEM', display_name: i.name || i.item_name })),
-    ...gpPackages.filter(p => 
-      p.name && p.name.toLowerCase().includes(itemSearch.toLowerCase())
-    ).map(p => ({ ...p, type: 'PACKAGE', display_name: p.name }))
-  ].slice(0, 10);
+    ...stockItems.map(i => ({
+      ...i, type: 'ITEM', display_name: i.name || i.item_name,
+      _rank: rankItemMatch(itemQuery, (i.item_code || '').toLowerCase(), (i.name || i.item_name || '').toLowerCase(),
+        [(i.category_name || '').toLowerCase(), (i.subcategory_name || '').toLowerCase()])
+    })),
+    ...gpPackages.map(p => ({
+      ...p, type: 'PACKAGE', display_name: p.name,
+      _rank: rankItemMatch(itemQuery, '', (p.name || '').toLowerCase())
+    }))
+  ]
+    .filter(x => x._rank !== null)
+    .sort((a, b) => a._rank - b._rank || (a.display_name || '').localeCompare(b.display_name || ''))
+    .slice(0, 50);
+
+  // Keyboard navigation in the item results: Up/Down to move, Enter to add, Escape to close
+  const handleItemSearchKeyDown = (e) => {
+    if (!showItemResults || filteredItems.length === 0) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setActiveItemIndex(i => Math.min(i + 1, filteredItems.length - 1));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setActiveItemIndex(i => Math.max(i - 1, 0));
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      const item = filteredItems[activeItemIndex] || filteredItems[0];
+      if (item) handleAddItem(item, item.type);
+    } else if (e.key === 'Escape') {
+      setShowItemResults(false);
+    }
+  };
 
   return (
     <div className="voucher-entry" style={{ animation: 'slideIn 0.3s ease-out' }}>
@@ -469,7 +501,7 @@ export default function VoucherEntry({ editVoucherId, onSave, onCancel }) {
                   </div>
                   
                   {showPatientResults && patientSearch && !selectedPatient && (
-                    <div className="search-dropdown shadow-lg" style={{ position: 'absolute', width: '100%', zIndex: 999, backgroundColor: 'white', border: '1px solid #e2e8f0', borderRadius: '12px', marginTop: '8px', overflow: 'hidden' }}>
+                    <div className="search-dropdown shadow-lg" style={{ position: 'absolute', width: '100%', zIndex: 999, backgroundColor: 'white', border: '1px solid #e2e8f0', borderRadius: '12px', marginTop: '8px', maxHeight: '360px', overflowY: 'auto', overscrollBehavior: 'contain' }}>
                       {filteredPatients.length === 0 ? (
                         <div className="p-6 text-center text-gray-500">No patients matching "{patientSearch}"</div>
                       ) : filteredPatients.map(p => (
@@ -501,15 +533,28 @@ export default function VoucherEntry({ editVoucherId, onSave, onCancel }) {
                   type="text" className="form-control" placeholder="Add pharmacy, test, or package..."
                   style={{ paddingLeft: '38px', height: '40px', borderRadius: '8px' }}
                   value={itemSearch}
-                  onChange={(e) => { setItemSearch(e.target.value); setShowItemResults(true); }}
+                  onChange={(e) => { setItemSearch(e.target.value); setShowItemResults(true); setActiveItemIndex(0); }}
                   onFocus={() => setShowItemResults(true)}
+                  onKeyDown={handleItemSearchKeyDown}
+                  role="combobox"
+                  aria-expanded={showItemResults && !!itemSearch}
+                  aria-controls="item-search-results"
                 />
                 {showItemResults && itemSearch && (
-                  <div className="search-dropdown shadow-lg" style={{ position: 'absolute', width: '100%', zIndex: 999, backgroundColor: 'white', border: '1px solid #e2e8f0', borderRadius: '10px', marginTop: '8px', overflow: 'hidden' }}>
+                  <div id="item-search-results" role="listbox" className="search-dropdown shadow-lg" style={{ position: 'absolute', width: '100%', zIndex: 999, backgroundColor: 'white', border: '1px solid #e2e8f0', borderRadius: '10px', marginTop: '8px', maxHeight: '360px', overflowY: 'auto', overscrollBehavior: 'contain' }}>
                     {filteredItems.length === 0 ? (
-                      <div className="p-4 text-center text-gray-500">No items found</div>
+                      <div className="p-4 text-center text-gray-500">No items match “{itemSearch}”</div>
                     ) : filteredItems.map((item, idx) => (
-                      <div key={idx} className="p-3 hover:bg-blue-50 cursor-pointer transition-colors" style={{ borderBottom: '1px solid #f1f5f9' }} onClick={() => handleAddItem(item, item.type)}>
+                      <div
+                        key={`${item.type}-${item.id}`}
+                        role="option"
+                        aria-selected={idx === activeItemIndex}
+                        ref={idx === activeItemIndex ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
+                        className="p-3 hover:bg-blue-50 cursor-pointer transition-colors"
+                        style={{ borderBottom: '1px solid #f1f5f9', backgroundColor: idx === activeItemIndex ? '#eff6ff' : undefined }}
+                        onMouseMove={() => idx !== activeItemIndex && setActiveItemIndex(idx)}
+                        onClick={() => handleAddItem(item, item.type)}
+                      >
                         <div className="flex justify-between items-center">
                           <div>
                             <div style={{ fontWeight: 600, color: '#1e293b' }}>

@@ -171,10 +171,22 @@ export default function GPPackageManagement() {
     }
   };
 
-  const filteredStockItems = stockItems.filter(item => 
-    item.item_name.toLowerCase().includes(searchItemQuery.toLowerCase()) ||
-    (item.item_code && item.item_code.toLowerCase().includes(searchItemQuery.toLowerCase()))
-  ).slice(0, 10);
+  // Best match first: exact code/name, then "starts with", then "contains"
+  const itemQ = searchItemQuery.trim().toLowerCase();
+  const itemRank = (item) => {
+    const code = (item.item_code || '').toLowerCase();
+    const name = (item.item_name || '').toLowerCase();
+    if (code === itemQ || name === itemQ) return 0;
+    if (code.startsWith(itemQ) || name.startsWith(itemQ)) return 1;
+    if (code.includes(itemQ) || name.includes(itemQ)) return 2;
+    return null;
+  };
+  const filteredStockItems = stockItems
+    .map(item => ({ item, rank: itemRank(item) }))
+    .filter(x => x.rank !== null)
+    .sort((a, b) => a.rank - b.rank || (a.item.item_name || '').localeCompare(b.item.item_name || ''))
+    .slice(0, 20)
+    .map(x => x.item);
 
   return (
     <div className="gp-packages-page">
@@ -322,7 +334,7 @@ export default function GPPackageManagement() {
                   </div>
                   
                   {searchItemQuery && (
-                    <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, backgroundColor: 'white', border: '1px solid #e2e8f0', borderRadius: '8px', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', zIndex: 10, marginTop: '4px' }}>
+                    <div style={{ position: 'absolute', top: '100%', left: 0, right: 0, backgroundColor: 'white', border: '1px solid #e2e8f0', borderRadius: '8px', boxShadow: '0 10px 15px -3px rgb(0 0 0 / 0.1)', zIndex: 10, marginTop: '4px', maxHeight: '320px', overflowY: 'auto' }}>
                       {filteredStockItems.length === 0 ? (
                         <div style={{ padding: '1rem', textAlign: 'center', color: '#64748b' }}>No items found</div>
                       ) : filteredStockItems.map(item => (

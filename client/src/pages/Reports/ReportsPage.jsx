@@ -40,9 +40,9 @@ export default function ReportsPage() {
   ];
 
   return (
-    <div className="reports-container" style={{ padding: '1.5rem', maxWidth: '1600px', margin: '0 auto' }}>
-      <div className="reports-header no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1.5rem', marginBottom: '2.5rem' }}>
-        <div><h1 style={{ fontSize: '1.875rem', fontWeight: 800, color: '#0f172a', margin: 0 }}>Reports Center</h1><p style={{ color: '#64748b', marginTop: '0.25rem', fontSize: '0.9rem' }}>Comprehensive clinic analytics.</p></div>
+    <div className="reports-container">
+      <div className="reports-header no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '1rem 1.5rem', marginBottom: '1.5rem' }}>
+        <div><h1 className="page-title">Reports center</h1><p className="page-subtitle">Revenue, referrals, stock, patients, appointments and finance for the selected dates</p></div>
         <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
           <div className="date-picker-modern">
             <Calendar size={16} color="#94a3b8" />
@@ -53,7 +53,7 @@ export default function ReportsPage() {
           <button className="btn-modern secondary" onClick={() => window.print()}><Printer size={18} /><span>Print</span></button>
         </div>
       </div>
-      <div className="tabs-nav-modern no-print" style={{ display: 'flex', gap: '0.5rem', marginBottom: '2rem', overflowX: 'auto', paddingBottom: '0.5rem' }}>
+      <div className="tabs-nav-modern no-print" style={{ display: 'flex', gap: '0.25rem', marginBottom: '1.25rem', overflowX: 'auto', overflowY: 'hidden', borderBottom: '1px solid var(--ui-border)' }}>
         {tabs.map(tab => (
           <button key={tab.id} onClick={() => setActiveTab(tab.id)} className={`tab-pill ${activeTab === tab.id ? 'active' : ''}`} style={{ '--tab-color': tab.color }}>
             {tab.icon}<span>{tab.label}</span>
@@ -71,21 +71,24 @@ export default function ReportsPage() {
         </div>
       )}
       <style dangerouslySetInnerHTML={{ __html: `
-        .date-picker-modern { display: flex; align-items: center; background: white; padding: 0.5rem 1rem; border-radius: 12px; border: 1px solid #e2e8f0; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
-        .date-picker-modern input { border: none; outline: none; font-size: 0.875rem; font-weight: 600; color: #1e293b; cursor: pointer; }
-        .btn-modern { display: flex; align-items: center; gap: 0.5rem; padding: 0.625rem 1.25rem; border-radius: 12px; font-weight: 600; font-size: 0.875rem; cursor: pointer; transition: all 0.2s; border: none; }
-        .btn-modern.secondary { background: white; border: 1px solid #e2e8f0; color: #1e293b; }
-        .tab-pill { display: flex; align-items: center; gap: 0.625rem; padding: 0.75rem 1.25rem; border-radius: 9999px; border: 1px solid transparent; background: #f8fafc; color: #64748b; font-weight: 600; font-size: 0.9rem; cursor: pointer; white-space: nowrap; transition: all 0.2s; }
-        .tab-pill.active { background: white; border-color: var(--tab-color); color: var(--tab-color); box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); }
-        .card-modern { background: white; border-radius: 16px; border: 1px solid #f1f5f9; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02); overflow: hidden; }
-        .metric-label { font-size: 0.7rem; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.05em; display: block; margin-bottom: 0.5rem; }
-        .metric-value { font-size: 1.75rem; font-weight: 800; color: #0f172a; margin: 0; line-height: 1; }
-        .card-modern p { margin: 0; line-height: 1.5; color: #64748b; }
+        .date-picker-modern { display: flex; align-items: center; gap: 0.25rem; background: var(--ui-surface); min-height: var(--ui-control-h); padding: 0 0.75rem; border-radius: var(--ui-radius); border: 1px solid var(--ui-border-strong); box-shadow: var(--ui-shadow-xs); }
+        .date-picker-modern:focus-within { border-color: var(--ui-brand); box-shadow: 0 0 0 3px var(--ui-brand-ring); }
+        .date-picker-modern input { border: none; outline: none; font: inherit; font-size: 0.875rem; color: var(--ui-text); background: transparent; cursor: pointer; }
+        .btn-modern { display: inline-flex; align-items: center; gap: 0.45rem; min-height: var(--ui-control-h); padding: 0 0.95rem; border-radius: var(--ui-radius); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; border: none; }
+        .btn-modern.secondary { background: var(--ui-surface); border: 1px solid var(--ui-border-strong); color: var(--ui-text); box-shadow: var(--ui-shadow-xs); }
+        .btn-modern.secondary:hover { background: var(--ui-surface-2); }
+        .tab-pill { display: inline-flex; align-items: center; gap: 0.45rem; padding: 0.625rem 0.875rem; margin-bottom: 0; border: none; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--ui-text-2); font: inherit; font-weight: 600; font-size: 0.875rem; cursor: pointer; white-space: nowrap; transition: color 0.15s, border-color 0.15s; box-shadow: none; }
+        .tab-pill:hover { color: var(--ui-text); }
+        .tab-pill.active { background: none; color: var(--ui-brand); border-bottom-color: var(--ui-brand); box-shadow: none; }
+        .card-modern { background: var(--ui-surface); border-radius: var(--ui-radius-lg); border: 1px solid var(--ui-border); box-shadow: var(--ui-shadow-xs); overflow: hidden; }
+        .metric-label { font-size: 0.8125rem; font-weight: 500; color: var(--ui-text-2); text-transform: none; letter-spacing: 0; display: block; margin-bottom: 0.25rem; }
+        .metric-value { font-size: 1.375rem; font-weight: 700; color: var(--ui-text); margin: 0; line-height: 1.3; font-variant-numeric: tabular-nums; }
+        .card-modern p { margin: 0; line-height: 1.5; color: var(--ui-text-2); }
         .table-modern { width: 100%; border-collapse: collapse; }
-        .table-modern th { text-align: left; padding: 0.875rem 1.25rem; background: #f8fafc; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; color: #64748b; border-bottom: 1px solid #f1f5f9; }
-        .table-modern td { padding: 0.875rem 1.25rem; border-bottom: 1px solid #f1f5f9; font-size: 0.875rem; }
-        .pulse-loader { width: 40px; height: 40px; background-color: #3b82f6; border-radius: 50%; animation: pulse 1.5s infinite ease-in-out; margin-bottom: 1rem; }
-        @keyframes pulse { 0% { transform: scale(0.8); opacity: 0.5; } 50% { transform: scale(1); opacity: 1; } 100% { transform: scale(0.8); opacity: 0.5; } }
+        .table-modern th { text-align: left; padding: 0.625rem 1rem; background: var(--ui-surface-2); font-size: 0.75rem; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--ui-text-2); border-bottom: 1px solid var(--ui-border); white-space: nowrap; }
+        .table-modern td { padding: 0.75rem 1rem; border-bottom: 1px solid #eef0f3; font-size: 0.875rem; }
+        .table-modern tr:last-child td { border-bottom: none; }
+        .pulse-loader { width: 32px; height: 32px; border: 3px solid var(--ui-border); border-top-color: var(--ui-brand); background: none !important; border-radius: 50%; animation: ui-spin 0.8s linear infinite; margin-bottom: 1rem; }
         @media print { .no-print { display: none !important; } .reports-container { padding: 0 !important; } .card-modern { box-shadow: none !important; border: 1px solid #eee !important; } }
       `}} />
     </div>
@@ -97,7 +100,7 @@ const RevenueView = ({ data, total }) => {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1.5rem' }}>
-        <div className="card-modern" style={{ padding: '1.5rem', borderLeft: '5px solid #3b82f6' }}>
+        <div className="card-modern" style={{ padding: '1.5rem', borderLeft: '3px solid #3b82f6' }}>
           <span className="metric-label">Total Revenue</span><div className="metric-value">{total.toLocaleString()} <small>MMK</small></div>
           <span style={{ color: growth >= 0 ? '#10b981' : '#ef4444', fontWeight: 700, fontSize: '0.8rem', marginTop: '0.75rem', display: 'block' }}>{growth >= 0 ? '↑' : '↓'} {Math.abs(growth)}% vs last period</span>
         </div>
@@ -110,7 +113,7 @@ const RevenueView = ({ data, total }) => {
         <div style={{ padding: '1rem 1.5rem', background: '#f8fafc', borderBottom: '1px solid #f1f5f9' }}><h3 style={{ fontSize: '1rem', fontWeight: 700, margin: 0 }}>Daily Collection Details</h3></div>
         <div style={{ overflowX: 'auto' }}><table className="table-modern">
           <thead><tr><th>Date</th><th>Voucher #</th><th>Patient</th><th style={{ textAlign: 'right' }}>Total</th><th style={{ textAlign: 'right' }}>Net</th></tr></thead>
-          <tbody>{data.collectionDetail?.map((c, i) => <tr key={i}><td>{new Date(c.date).toLocaleDateString()}</td><td style={{ fontWeight: 700, color: '#2563eb' }}>{c.voucher_number}</td><td>{c.patient_name}</td><td style={{ textAlign: 'right' }}>{parseFloat(c.total_amount).toLocaleString()}</td><td style={{ textAlign: 'right', fontWeight: 800 }}>{parseFloat(c.net_amount).toLocaleString()}</td></tr>)}</tbody>
+          <tbody>{data.collectionDetail?.map((c, i) => <tr key={i}><td>{new Date(c.date).toLocaleDateString()}</td><td style={{ fontWeight: 700, color: '#2563eb' }}>{c.voucher_number}</td><td>{c.patient_name}</td><td style={{ textAlign: 'right' }}>{parseFloat(c.total_amount).toLocaleString()}</td><td style={{ textAlign: 'right', fontWeight: 650 }}>{parseFloat(c.net_amount).toLocaleString()}</td></tr>)}</tbody>
         </table></div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(350px, 1fr))', gap: '1.5rem' }}>
@@ -137,13 +140,13 @@ const ReferralView = ({ data }) => (
     <div className="card-modern"><div style={{ padding: '1.25rem 1.5rem', background: '#f8fafc', borderBottom: '1px solid #f1f5f9' }}><h3 style={{ fontSize: '1rem', fontWeight: 700, margin: 0 }}>Attending Physician Performance</h3></div>
       <table className="table-modern">
         <thead><tr><th>Physician</th><th style={{ textAlign: 'center' }}>Patients</th><th style={{ textAlign: 'right' }}>Revenue</th></tr></thead>
-        <tbody>{data.physicianPerformance?.map((p, i) => <tr key={i}><td>{p.physician_name}</td><td style={{ textAlign: 'center' }}>{p.patients_handled}</td><td style={{ textAlign: 'right', fontWeight: 800 }}>{parseFloat(p.revenue_generated).toLocaleString()}</td></tr>)}</tbody>
+        <tbody>{data.physicianPerformance?.map((p, i) => <tr key={i}><td>{p.physician_name}</td><td style={{ textAlign: 'center' }}>{p.patients_handled}</td><td style={{ textAlign: 'right', fontWeight: 650 }}>{parseFloat(p.revenue_generated).toLocaleString()}</td></tr>)}</tbody>
       </table>
     </div>
     <div className="card-modern"><div style={{ padding: '1.25rem 1.5rem', background: '#f8fafc', borderBottom: '1px solid #f1f5f9' }}><h3 style={{ fontSize: '1rem', fontWeight: 700, margin: 0 }}>Referral Commission Report</h3></div>
       <table className="table-modern">
         <thead><tr><th>Referrer</th><th>Cases</th><th style={{ textAlign: 'right' }}>Commission</th></tr></thead>
-        <tbody>{data.performance?.map((r, i) => <tr key={i}><td>{r.name}</td><td style={{ textAlign: 'center' }}>{r.total_referrals}</td><td style={{ textAlign: 'right', fontWeight: 800, color: '#7c3aed' }}>{parseFloat(r.total_commission).toLocaleString()}</td></tr>)}</tbody>
+        <tbody>{data.performance?.map((r, i) => <tr key={i}><td>{r.name}</td><td style={{ textAlign: 'center' }}>{r.total_referrals}</td><td style={{ textAlign: 'right', fontWeight: 650, color: '#7c3aed' }}>{parseFloat(r.total_commission).toLocaleString()}</td></tr>)}</tbody>
       </table>
     </div>
   </div>
@@ -155,8 +158,8 @@ const StockView = ({ data }) => (
       <div className="card-modern p-6" style={{ background: 'linear-gradient(135deg, #3b82f6, #2563eb)', color: 'white', padding: '1.5rem' }}>
         <span className="metric-label" style={{ color: 'rgba(255,255,255,0.7)' }}>Asset Valuation</span><div className="metric-value" style={{ color: 'white' }}>{data.valuation?.toLocaleString()}</div>
       </div>
-      <div className="card-modern" style={{ padding: '1.5rem', borderLeft: '5px solid #ef4444' }}><span className="metric-label">Low Stock</span><div className="metric-value" style={{ color: '#dc2626' }}>{data.lowStock?.length}</div></div>
-      <div className="card-modern" style={{ padding: '1.5rem', borderLeft: '5px solid #f59e0b' }}><span className="metric-label">Expiring Soon</span><div className="metric-value" style={{ color: '#d97706' }}>{data.expiringSoon?.length}</div></div>
+      <div className="card-modern" style={{ padding: '1.5rem', borderLeft: '3px solid #ef4444' }}><span className="metric-label">Low Stock</span><div className="metric-value" style={{ color: '#dc2626' }}>{data.lowStock?.length}</div></div>
+      <div className="card-modern" style={{ padding: '1.5rem', borderLeft: '3px solid #f59e0b' }}><span className="metric-label">Expiring Soon</span><div className="metric-value" style={{ color: '#d97706' }}>{data.expiringSoon?.length}</div></div>
     </div>
 
     {/* Addition Breakdown - Senior Analyst Insight */}
@@ -218,7 +221,7 @@ const PatientView = ({ data }) => (
     <div className="card-modern"><div style={{ padding: '1.25rem 1.5rem', background: '#f8fafc', borderBottom: '1px solid #f1f5f9' }}><h3 style={{ fontSize: '1rem', fontWeight: 700, margin: 0 }}>Visit History Log</h3></div>
       <table className="table-modern">
         <thead><tr><th>Date</th><th>Patient</th><th>Voucher #</th><th style={{ textAlign: 'right' }}>Spent</th></tr></thead>
-        <tbody>{data.visitHistory?.map((v, i) => <tr key={i}><td>{new Date(v.date).toLocaleDateString()}</td><td style={{ fontWeight: 700 }}>{v.patient_name}</td><td style={{ color: '#2563eb' }}>{v.voucher_number}</td><td style={{ textAlign: 'right', fontWeight: 800 }}>{parseFloat(v.net_amount).toLocaleString()}</td></tr>)}</tbody>
+        <tbody>{data.visitHistory?.map((v, i) => <tr key={i}><td>{new Date(v.date).toLocaleDateString()}</td><td style={{ fontWeight: 700 }}>{v.patient_name}</td><td style={{ color: '#2563eb' }}>{v.voucher_number}</td><td style={{ textAlign: 'right', fontWeight: 650 }}>{parseFloat(v.net_amount).toLocaleString()}</td></tr>)}</tbody>
       </table>
     </div>
   </div>
@@ -241,8 +244,8 @@ const ApptView = ({ data }) => (
 const FinancialView = ({ data }) => (
   <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1.5rem' }}>
-      <div className="card-modern p-6" style={{ padding: '1.5rem', borderLeft: '5px solid #10b981' }}><span className="metric-label">Revenue</span><div className="metric-value" style={{ color: '#059669' }}>{data.totalRevenue?.toLocaleString()}</div></div>
-      <div className="card-modern p-6" style={{ padding: '1.5rem', borderLeft: '5px solid #ef4444' }}><span className="metric-label">COGS</span><div className="metric-value" style={{ color: '#dc2626' }}>{data.totalPurchaseCost?.toLocaleString()}</div></div>
+      <div className="card-modern p-6" style={{ padding: '1.5rem', borderLeft: '3px solid #10b981' }}><span className="metric-label">Revenue</span><div className="metric-value" style={{ color: '#059669' }}>{data.totalRevenue?.toLocaleString()}</div></div>
+      <div className="card-modern p-6" style={{ padding: '1.5rem', borderLeft: '3px solid #ef4444' }}><span className="metric-label">COGS</span><div className="metric-value" style={{ color: '#dc2626' }}>{data.totalPurchaseCost?.toLocaleString()}</div></div>
     </div>
     <div className="card-modern"><div style={{ padding: '1.25rem 1.5rem', background: '#f8fafc', borderBottom: '1px solid #f1f5f9' }}><h3 style={{ fontSize: '1rem', fontWeight: 700, margin: 0 }}>Package Usage</h3></div>
       <table className="table-modern">

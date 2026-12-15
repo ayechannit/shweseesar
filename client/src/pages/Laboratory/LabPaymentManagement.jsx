@@ -107,7 +107,7 @@ export default function LabPaymentManagement() {
     <div className="lab-payment-page" style={{ paddingBottom: '3rem' }}>
       <div className="page-header-responsive">
         <div>
-          <h1 style={{ fontSize: '1.875rem', fontWeight: 900, color: '#0f172a', margin: 0 }}>External Lab Payments</h1>
+          <h1 className="page-title">External lab payments</h1>
           <p style={{ color: '#64748b', marginTop: '0.25rem' }}>Track and settle discounted balances with partner laboratories.</p>
         </div>
         {selectedIds.size > 0 && (
@@ -153,11 +153,11 @@ export default function LabPaymentManagement() {
 
       {/* Summary Cards */}
       <div className="summary-grid-modern">
-        <div className="card-modern metric-box" style={{ borderLeft: '6px solid #3b82f6' }}>
+        <div className="card-modern metric-box" style={{ borderLeft: '3px solid #3b82f6' }}>
           <span className="metric-label">Total Net Payable</span>
           <div className="metric-value">{totalNetPayable.toLocaleString()} <small>MMK</small></div>
         </div>
-        <div className="card-modern metric-box" style={{ borderLeft: '6px solid #f59e0b' }}>
+        <div className="card-modern metric-box" style={{ borderLeft: '3px solid #f59e0b' }}>
           <span className="metric-label">Pending Records</span>
           <div className="metric-value">{pendingList.length}</div>
         </div>
@@ -203,7 +203,7 @@ export default function LabPaymentManagement() {
                     )}
                   </td>
                   <td>
-                    <div style={{ fontWeight: 800, color: '#2563eb' }}>{inv.voucher_number}</div>
+                    <div style={{ fontWeight: 650, color: '#2563eb' }}>{inv.voucher_number}</div>
                     <div style={{ fontSize: '0.75rem', color: '#94a3b8' }}>{new Date(inv.voucher_date).toLocaleDateString()}</div>
                   </td>
                   <td style={{ fontWeight: 600 }}>{inv.patient_name}</td>
@@ -213,7 +213,7 @@ export default function LabPaymentManagement() {
                   <td style={{ textAlign: 'center' }}>
                     <span style={{ fontWeight: 700, color: '#3b82f6' }}>{inv.lab_commission_pct}%</span>
                   </td>
-                  <td style={{ textAlign: 'right', fontWeight: 900, color: '#059669' }}>
+                  <td style={{ textAlign: 'right', fontWeight: 700, color: '#059669' }}>
                     {getNetPayable(inv.lab_cost_price, inv.lab_commission_pct).toLocaleString()}
                   </td>
                   <td>
@@ -230,82 +230,40 @@ export default function LabPaymentManagement() {
       </div>
 
       <style dangerouslySetInnerHTML={{ __html: `
-        .lab-payment-page { font-family: 'Inter', system-ui, sans-serif; animation: fadeIn 0.4s ease-out; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-
-        .card-modern { background: white; border-radius: 20px; border: 1px solid #f1f5f9; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02); overflow: hidden; }
-        
-        /* Responsive Page Header */
-        .page-header-responsive {
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          margin-bottom: 2.5rem;
-          flex-wrap: wrap;
-          gap: 1.5rem;
-        }
-
-        /* Responsive Grids */
-        .filters-grid-modern {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 1.5rem;
-          align-items: flex-end;
-        }
-
-        .summary-grid-modern {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 1.5rem;
-          margin-bottom: 2.5rem;
-        }
-
-        .form-group-modern label { font-size: 0.75rem; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; display: block; margin-bottom: 0.75rem; }
-        .form-group-modern select { width: 100%; height: 46px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 0 1rem; font-weight: 600; color: #1e293b; outline: none; }
-        
-        .date-input-group { display: flex; align-items: center; gap: 0.75rem; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 0 1rem; height: 46px; }
-        .date-input-group input { border: none; background: none; font-weight: 600; color: #1e293b; outline: none; cursor: pointer; font-size: 0.9rem; }
-
-        .btn-modern-primary { display: flex; align-items: center; gap: 0.75rem; padding: 0.875rem 1.75rem; background: #2563eb; color: white; border-radius: 14px; border: none; font-weight: 700; cursor: pointer; transition: all 0.2s; box-shadow: 0 10px 15px -3px rgba(37, 99, 235, 0.3); }
-        .btn-modern-primary:hover { transform: translateY(-2px); box-shadow: 0 20px 25px -5px rgba(37, 99, 235, 0.4); }
-
-        .btn-modern.secondary { display: flex; align-items: center; gap: 0.625rem; padding: 0.75rem 1.5rem; background: white; border: 1px solid #e2e8f0; border-radius: 12px; font-weight: 700; cursor: pointer; transition: all 0.2s; }
-        .btn-modern.secondary:hover { background: #f8fafc; transform: translateY(-1px); }
-
-        .metric-box { padding: 1.5rem 2rem; }
-        .metric-label { font-size: 0.75rem; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.08em; display: block; margin-bottom: 0.5rem; }
-        .metric-value { font-size: 2rem; font-weight: 900; color: #0f172a; margin: 0; line-height: 1; letter-spacing: -0.03em; }
-
+        .lab-payment-page { font-family: var(--ui-font); }
+        .card-modern { background: var(--ui-surface); border-radius: var(--ui-radius-lg); border: 1px solid var(--ui-border); box-shadow: var(--ui-shadow-xs); overflow: hidden; }
+        .page-header-responsive { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 1.5rem; flex-wrap: wrap; gap: 1rem 1.5rem; }
+        .page-header-responsive h1 { font-size: 1.5rem !important; font-weight: 700 !important; letter-spacing: -0.015em !important; color: var(--ui-text) !important; }
+        .page-header-responsive p { font-size: 0.875rem !important; color: var(--ui-text-2) !important; }
+        .filters-grid-modern { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; align-items: end; }
+        .summary-grid-modern { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
+        .form-group-modern label { font-size: 0.8125rem; font-weight: 600; color: var(--ui-text); text-transform: none; letter-spacing: 0; display: block; margin-bottom: 0.375rem; }
+        .form-group-modern select { width: 100%; height: var(--ui-control-h); background: var(--ui-surface); border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius); padding: 0 0.75rem; font: inherit; font-size: 0.875rem; color: var(--ui-text); outline: none; box-shadow: var(--ui-shadow-xs); }
+        .form-group-modern select:focus { border-color: var(--ui-brand); box-shadow: 0 0 0 3px var(--ui-brand-ring); }
+        .date-input-group { display: flex; align-items: center; gap: 0.5rem; background: var(--ui-surface); border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius); padding: 0 0.75rem; height: var(--ui-control-h); box-shadow: var(--ui-shadow-xs); color: var(--ui-text-3); }
+        .date-input-group:focus-within { border-color: var(--ui-brand); box-shadow: 0 0 0 3px var(--ui-brand-ring); }
+        .date-input-group input { border: none; background: none; font: inherit; font-size: 0.875rem; color: var(--ui-text); outline: none; cursor: pointer; min-width: 0; }
+        .btn-modern-primary { display: inline-flex; align-items: center; justify-content: center; gap: 0.45rem; min-height: var(--ui-control-h); padding: 0 1rem; background: var(--ui-brand); color: #fff; border-radius: var(--ui-radius); border: 1px solid var(--ui-brand); font: inherit; font-size: 0.875rem; font-weight: 600; cursor: pointer; box-shadow: var(--ui-shadow-xs); transition: background-color 0.15s; }
+        .btn-modern-primary:hover { background: var(--ui-brand-hover); }
+        .btn-modern-primary:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-modern.secondary { display: inline-flex; align-items: center; gap: 0.45rem; min-height: var(--ui-control-h); padding: 0 0.95rem; background: var(--ui-surface); border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius); font: inherit; font-size: 0.875rem; font-weight: 600; color: var(--ui-text); cursor: pointer; box-shadow: var(--ui-shadow-xs); }
+        .btn-modern.secondary:hover { background: var(--ui-surface-2); }
+        .metric-box { padding: 1rem 1.25rem; }
+        .metric-label { font-size: 0.8125rem; font-weight: 500; color: var(--ui-text-2); text-transform: none; letter-spacing: 0; display: block; margin-bottom: 0.25rem; }
+        .metric-value { font-size: 1.375rem; font-weight: 700; color: var(--ui-text); margin: 0; line-height: 1.3; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
         .table-modern { width: 100%; border-collapse: collapse; }
-        .table-modern th { text-align: left; padding: 1.125rem 1.5rem; background: #fcfcfd; font-size: 0.75rem; font-weight: 800; text-transform: uppercase; color: #94a3b8; border-bottom: 1px solid #f1f5f9; }
-        .table-modern td { padding: 1.25rem 1.5rem; border-bottom: 1px solid #f1f5f9; font-size: 0.95rem; }
-        .table-modern tr:hover td { background: #fcfdfc; }
-        .selected-row td { background: #eff6ff !important; }
-
-        .lab-badge { background: #f1f5f9; color: #475569; padding: 4px 10px; border-radius: 6px; font-size: 0.75rem; font-weight: 700; }
-        
-        .status-pill { padding: 4px 10px; border-radius: 100px; font-size: 0.7rem; font-weight: 800; text-transform: uppercase; }
-        .status-pill.pending { background: #fffbeb; color: #d97706; }
-        .status-pill.paid { background: #ecfdf5; color: #059669; }
-
-        input[type="checkbox"] { width: 18px; height: 18px; border-radius: 6px; border: 2px solid #cbd5e1; cursor: pointer; }
-
-        /* Media Queries */
-        @media (max-width: 1200px) {
-          .filters-grid-modern { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        }
-
+        .table-modern th { text-align: left; padding: 0.625rem 1rem; background: var(--ui-surface-2); font-size: 0.75rem; font-weight: 600; text-transform: none; letter-spacing: 0; color: var(--ui-text-2); border-bottom: 1px solid var(--ui-border); white-space: nowrap; }
+        .table-modern td { padding: 0.75rem 1rem; border-bottom: 1px solid #eef0f3; font-size: 0.875rem; }
+        .table-modern tr:hover td { background: #fafbfc; }
+        .selected-row td { background: var(--ui-brand-soft) !important; }
+        .lab-badge { background: #f2f4f7; color: var(--ui-text-2); padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; border: 1px solid var(--ui-border); }
+        .status-pill { padding: 2px 8px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; text-transform: none; border: 1px solid transparent; }
+        .status-pill.pending { background: var(--ui-warning-soft); color: var(--ui-warning); border-color: var(--ui-warning-line); }
+        .status-pill.paid { background: var(--ui-success-soft); color: var(--ui-success); border-color: var(--ui-success-line); }
+        .lab-payment-page input[type="checkbox"] { width: 16px; height: 16px; cursor: pointer; accent-color: var(--ui-brand); }
         @media (max-width: 768px) {
-          .page-header-responsive { flex-direction: column; align-items: stretch; gap: 1rem; }
-          .page-header-responsive button { width: 100%; justify-content: center; height: 48px; }
-          .summary-grid-modern { grid-template-columns: 1fr; }
-        }
-
-        @media (max-width: 640px) {
-          .filters-grid-modern { grid-template-columns: 1fr; }
-          .date-input-group { flex-direction: column; height: auto; padding: 0.5rem 1rem; align-items: stretch; gap: 0.5rem; }
-          .date-input-group input { height: 38px; width: 100%; text-align: center; }
-          .date-input-group svg { transform: rotate(90deg); margin: 0.25rem 0; align-self: center; }
+          .page-header-responsive { align-items: stretch; }
+          .page-header-responsive button { justify-content: center; }
         }
       `}} />
     </div>

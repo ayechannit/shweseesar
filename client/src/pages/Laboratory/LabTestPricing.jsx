@@ -79,7 +79,7 @@ export default function LabTestPricing() {
       {/* Header Area */}
       <div className="pricing-header-modern">
         <div>
-          <h1>Laboratory Pricing Setup</h1>
+          <h1>Lab pricing setup</h1>
           <p>Configure custom cost agreements for your laboratory partners.</p>
         </div>
       </div>
@@ -191,90 +191,49 @@ export default function LabTestPricing() {
 
       {/* Responsive Styles */}
       <style dangerouslySetInnerHTML={{ __html: `
-        .lab-pricing-wrapper { font-family: 'Inter', system-ui, sans-serif; animation: fadeIn 0.4s ease-out; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-
-        .pricing-header-modern h1 { font-size: 2rem; fontWeight: 900; color: #0f172a; margin: 0; letter-spacing: -0.04em; }
-        .pricing-header-modern p { color: #64748b; margin: 0.25rem 0 2rem; font-size: 1rem; }
-
-        .selector-card-modern {
-          background: white;
-          padding: 2rem;
-          border-radius: 24px;
-          border: 1px solid #f1f5f9;
-          box-shadow: 0 10px 15px -3px rgba(0,0,0,0.03);
-          margin-bottom: 2rem;
-        }
-
-        .selector-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 2rem; align-items: flex-end; }
-        
-        .input-modern-group label { display: block; font-size: 0.75rem; font-weight: 800; color: #94a3b8; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 0.75rem; }
-        
+        .lab-pricing-wrapper { font-family: var(--ui-font); }
+        .pricing-header-modern h1 { font-size: 1.5rem; font-weight: 700; color: var(--ui-text); margin: 0; letter-spacing: -0.015em; }
+        .pricing-header-modern p { color: var(--ui-text-2); margin: 0.25rem 0 1.5rem; font-size: 0.875rem; }
+        .selector-card-modern { background: var(--ui-surface); padding: 1.25rem; border-radius: var(--ui-radius-lg); border: 1px solid var(--ui-border); box-shadow: var(--ui-shadow-xs); margin-bottom: 1.25rem; }
+        .selector-grid { display: grid; grid-template-columns: 1.5fr 1fr; gap: 1rem; align-items: end; }
+        .input-modern-group label { display: block; font-size: 0.8125rem; font-weight: 600; color: var(--ui-text); text-transform: none; letter-spacing: 0; margin-bottom: 0.375rem; }
         .select-wrapper, .search-wrapper { position: relative; }
-        .select-icon, .search-icon { position: absolute; left: 1.25rem; top: 50%; transform: translateY(-50%); color: #94a3b8; pointer-events: none; }
-        
-        .selector-grid select, .selector-grid input {
-          width: 100%;
-          height: 52px;
-          padding: 0 1.5rem 0 3.5rem;
-          border-radius: 16px;
-          border: 1.5px solid #e2e8f0;
-          background: #f8fafc;
-          font-weight: 600;
-          color: #1e293b;
-          outline: none;
-          transition: all 0.2s;
-          font-size: 0.95rem;
-          appearance: none;
-        }
-        
-        .selector-grid select:focus, .selector-grid input:focus { border-color: #3b82f6; background: white; box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.05); }
-
-        .empty-state-modern { padding: 6rem 2rem; text-align: center; background: #f8fafc; border-radius: 32px; border: 2px dashed #e2e8f0; }
-        .empty-icon-circle { width: 80px; height: 80px; background: white; border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 1.5rem; color: #cbd5e1; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05); }
-        .empty-state-modern h3 { color: #1e293b; font-weight: 700; margin-bottom: 0.5rem; }
-        .empty-state-modern p { color: #64748b; max-width: 400px; margin: 0 auto; font-size: 0.95rem; line-height: 1.6; }
-
-        .content-header-stats { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem; padding: 0 0.5rem; }
-        .active-lab-pill { display: flex; align-items: center; gap: 0.6rem; background: white; padding: 0.5rem 1.25rem; border-radius: 100px; border: 1px solid #e2e8f0; font-size: 0.875rem; font-weight: 600; color: #475569; }
-        .dot { width: 8px; height: 8px; border-radius: 50%; background: #10b981; }
-        .results-count { font-size: 0.85rem; font-weight: 700; color: #94a3b8; }
-
-        .pricing-table-container { background: white; border-radius: 28px; border: 1px solid #f1f5f9; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.03); overflow-x: auto; -webkit-overflow-scrolling: touch; }
-        
+        .select-icon, .search-icon { position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); color: var(--ui-text-3); pointer-events: none; }
+        .selector-grid select, .selector-grid input { width: 100%; height: var(--ui-control-h); padding: 0 0.75rem 0 2.25rem; border-radius: var(--ui-radius); border: 1px solid var(--ui-border-strong); background: var(--ui-surface); font: inherit; font-size: 0.875rem; color: var(--ui-text); outline: none; box-shadow: var(--ui-shadow-xs); }
+        .selector-grid select:focus, .selector-grid input:focus { border-color: var(--ui-brand); box-shadow: 0 0 0 3px var(--ui-brand-ring); }
+        .empty-state-modern { padding: 3.5rem 1.5rem; text-align: center; background: var(--ui-surface); border-radius: var(--ui-radius-lg); border: 1px dashed var(--ui-border-strong); }
+        .empty-icon-circle { width: 48px; height: 48px; background: var(--ui-surface-2); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin: 0 auto 1rem; color: var(--ui-text-3); }
+        .empty-state-modern h3 { color: var(--ui-text); font-weight: 600; font-size: 0.9375rem; margin-bottom: 0.25rem; }
+        .empty-state-modern p { color: var(--ui-text-2); max-width: 400px; margin: 0 auto; font-size: 0.875rem; line-height: 1.5; }
+        .content-header-stats { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.75rem; }
+        .active-lab-pill { display: inline-flex; align-items: center; gap: 0.5rem; background: var(--ui-surface); padding: 0.25rem 0.75rem; border-radius: 999px; border: 1px solid var(--ui-border); font-size: 0.8125rem; font-weight: 600; color: var(--ui-text-2); }
+        .active-lab-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ui-success); }
+        .results-count { font-size: 0.8125rem; font-weight: 500; color: var(--ui-text-2); }
+        .pricing-table-container { background: var(--ui-surface); border-radius: var(--ui-radius-lg); border: 1px solid var(--ui-border); box-shadow: var(--ui-shadow-xs); overflow-x: auto; }
         .modern-pricing-table { width: 100%; border-collapse: collapse; }
-        .modern-pricing-table th { text-align: left; padding: 1.25rem 1.5rem; background: #fcfcfd; font-size: 0.75rem; font-weight: 800; text-transform: uppercase; color: #94a3b8; letter-spacing: 0.05em; border-bottom: 1.5px solid #f1f5f9; }
-        .modern-pricing-table td { padding: 1.25rem 1.5rem; border-bottom: 1px solid #f8fafc; }
-        .modern-pricing-table tr:hover td { background: #fafafa; }
-
-        .test-info-cell { display: flex; flex-direction: column; gap: 0.25rem; }
-        .test-name { font-weight: 800; color: #1e293b; font-size: 1rem; }
-        .test-code { font-size: 0.75rem; color: #94a3b8; font-weight: 700; }
-
+        .modern-pricing-table th { text-align: left; padding: 0.625rem 1rem; background: var(--ui-surface-2); font-size: 0.75rem; font-weight: 600; text-transform: none; color: var(--ui-text-2); letter-spacing: 0; border-bottom: 1px solid var(--ui-border); }
+        .modern-pricing-table td { padding: 0.625rem 1rem; border-bottom: 1px solid #eef0f3; }
+        .modern-pricing-table tr:hover td { background: #fafbfc; }
+        .test-info-cell { display: flex; flex-direction: column; gap: 0.125rem; }
+        .test-name { font-weight: 600; color: var(--ui-text); font-size: 0.875rem; }
+        .test-code { font-size: 0.75rem; color: var(--ui-text-3); font-weight: 500; }
         .table-input-wrapper { position: relative; }
-        .table-input-wrapper input { width: 100%; height: 44px; border: 1.5px solid #e2e8f0; border-radius: 12px; padding: 0 1rem; font-weight: 800; color: #0f172a; outline: none; transition: all 0.2s; background: #fcfcfd; font-size: 1rem; }
-        .table-input-wrapper input:focus { border-color: #3b82f6; background: white; }
-        .table-input-wrapper.pct input { padding-right: 2.25rem; color: #3b82f6; }
-        .pct-sign { position: absolute; right: 1rem; top: 50%; transform: translateY(-50%); font-weight: 800; color: #94a3b8; pointer-events: none; }
-
-        .payout-amount { font-size: 1.15rem; font-weight: 900; color: #10b981; letter-spacing: -0.02em; }
-        .payout-amount small { font-size: 0.7rem; font-weight: 600; }
-
-        .btn-action-save { background: #2563eb; color: white; border: none; padding: 0.75rem; border-radius: 12px; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 6px -1px rgba(37, 99, 235, 0.2); }
-        .btn-action-save:hover { transform: scale(1.1); background: #1d4ed8; box-shadow: 0 10px 15px -3px rgba(37, 99, 235, 0.4); }
-
-        .text-center-padding { padding: 5rem; text-align: center; color: #94a3b8; font-weight: 600; }
-
+        .table-input-wrapper input { width: 100%; height: 2.125rem; border: 1px solid var(--ui-border-strong); border-radius: var(--ui-radius-sm); padding: 0 0.625rem; font: inherit; font-size: 0.875rem; font-weight: 600; color: var(--ui-text); outline: none; background: var(--ui-surface); font-variant-numeric: tabular-nums; }
+        .table-input-wrapper input:focus { border-color: var(--ui-brand); box-shadow: 0 0 0 3px var(--ui-brand-ring); }
+        .table-input-wrapper.pct input { padding-right: 1.75rem; color: var(--ui-brand); }
+        .pct-sign { position: absolute; right: 0.625rem; top: 50%; transform: translateY(-50%); font-weight: 600; color: var(--ui-text-3); pointer-events: none; }
+        .payout-amount { font-size: 0.9375rem; font-weight: 700; color: var(--ui-success); font-variant-numeric: tabular-nums; }
+        .payout-amount small { font-size: 0.75rem; font-weight: 500; color: var(--ui-text-3); }
+        .btn-action-save { background: var(--ui-brand); color: #fff; border: none; width: 2.125rem; height: 2.125rem; border-radius: var(--ui-radius-sm); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; transition: background-color 0.15s; }
+        .btn-action-save:hover { background: var(--ui-brand-hover); }
+        .btn-action-save:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ui-brand-ring); }
+        .text-center-padding { padding: 3rem; text-align: center; color: var(--ui-text-2); font-weight: 500; }
+        .notification-toast { position: fixed; bottom: 1.5rem; right: 1.5rem; background: var(--ui-text); color: #fff; padding: 0.75rem 1.125rem; border-radius: var(--ui-radius); box-shadow: var(--ui-shadow-lg); z-index: 10000; font-size: 0.875rem; font-weight: 600; display: flex; align-items: center; gap: 0.5rem; }
         @media (max-width: 768px) {
-          .selector-grid { grid-template-columns: 1fr; gap: 1.25rem; }
+          .selector-grid { grid-template-columns: 1fr; }
           .hide-mobile { display: none; }
-          .pricing-table-container { border-radius: 20px; }
-          .modern-pricing-table th, .modern-pricing-table td { padding: 1rem; }
-          .test-name { font-size: 0.9rem; }
+          .modern-pricing-table th, .modern-pricing-table td { padding: 0.625rem 0.75rem; }
         }
-
-        .notification-toast { position: fixed; bottom: 2rem; right: 2rem; background: #1e293b; color: white; padding: 1.125rem 2rem; border-radius: 16px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.2); z-index: 10000; animation: slideUp 0.3s ease-out; font-weight: 700; display: flex; align-items: center; gap: 0.75rem; }
-        @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
       `}} />
 
       {/* Notification Toast */}

@@ -124,22 +124,52 @@ app.put('/api/settings/voucher', authenticateToken, authorize(['manage_settings'
 });
 // --- Generic CRUD Routes for Master Data ---
 
+// Text, number and date columns of a master-data table that a search may match (cached per table).
+// Column names come from information_schema, never from the request.
+const searchableColumnCache = {};
+const getSearchableColumns = async (table) => {
+  if (!searchableColumnCache[table]) {
+    const r = await db.query(`
+      SELECT column_name FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = $1
+        AND column_name NOT IN ('id', 'is_active', 'created_at', 'updated_at', 'created_by', 'updated_by')
+        AND data_type IN ('character varying', 'text', 'character', 'integer', 'numeric', 'date', 'bigint')
+      ORDER BY ordinal_position`, [table]);
+    searchableColumnCache[table] = r.rows.map(x => x.column_name);
+  }
+  return searchableColumnCache[table];
+};
+
 // GET: Retrieve paginated active records
 app.get('/api/master-data/:table', authenticateToken, validateTable, async (req, res) => {
   const { table } = req.params;
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
   const offset = (page - 1) * limit;
+  const search = (req.query.search || '').trim();
 
   try {
+    // Optional filter: ?search=text matches any searchable column, or only ?field=<column>
+    let where = 'WHERE is_active = true';
+    const params = [];
+    if (search) {
+      const columns = await getSearchableColumns(table);
+      const field = req.query.field;
+      const targets = field && columns.includes(field) ? [field] : columns;
+      if (targets.length > 0) {
+        params.push(`%${search}%`);
+        where += ` AND (${targets.map(c => `CAST("${c}" AS TEXT) ILIKE $1`).join(' OR ')})`;
+      }
+    }
+
     // Get total count for pagination
-    const countRes = await db.query(`SELECT COUNT(*) FROM ${table} WHERE is_active = true`);
+    const countRes = await db.query(`SELECT COUNT(*) FROM ${table} ${where}`, params);
     const total = parseInt(countRes.rows[0].count);
 
     // Get paginated data
     const result = await db.query(
-      `SELECT * FROM ${table} WHERE is_active = true ORDER BY id DESC LIMIT $1 OFFSET $2`,
-      [limit, offset]
+      `SELECT * FROM ${table} ${where} ORDER BY id DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
+      [...params, limit, offset]
     );
 
     res.json({

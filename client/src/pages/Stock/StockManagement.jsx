@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Package, Plus, ArrowDown, ArrowUp, AlertTriangle, X, Search, Download, Upload, FileSpreadsheet } from 'lucide-react';
+import { Plus, X, Search, Download, Upload, FileSpreadsheet, Pencil, Trash2, SlidersHorizontal, ChevronLeft, ChevronRight } from 'lucide-react';
+import { stockState, STATE_LABEL } from './stockState';
 import { API_BASE } from '../../config';
 import apiRequest from '../../utils/api';
 import { downloadFile } from '../../utils/download';
@@ -24,6 +25,7 @@ export default function StockManagement() {
   // Pagination state
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
   const [limit] = useState(10);
 
   // Modals
@@ -112,6 +114,7 @@ export default function StockManagement() {
       const result = await res.json();
       setItems(result.data || []);
       setTotalPages(result.totalPages || 1);
+      setTotalItems(result.total || 0);
     } catch (err) {
       console.error(err);
     } finally {
@@ -373,214 +376,148 @@ export default function StockManagement() {
 
   return (
     <div>
-      <div className="page-header" style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', alignItems: 'center', justifyContent: 'space-between' }}>
-        <h1 className="page-title" style={{ margin: 0 }}>Stock & Inventory</h1>
-        <div className="header-actions" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-          <button className="btn btn-outline" onClick={handleExportCSV} title="Export to CSV">
+      <div className="page-header">
+        <div>
+          <h1 className="page-title">Inventory</h1>
+          <p className="page-subtitle">
+            {isPastDate
+              ? `Stock at the end of ${new Date(asOfDate + 'T00:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })}`
+              : 'Items, current stock and stock adjustments'}
+          </p>
+        </div>
+        <div className="header-actions">
+          <button type="button" className="btn btn-outline" onClick={handleExportCSV} title="Export the items shown to CSV">
             <Download size={16} /> Export
           </button>
-          
-          <button className="btn btn-outline" onClick={handleDownloadSample} title="Download Sample CSV">
-            <FileSpreadsheet size={16} /> Sample
+          <button type="button" className="btn btn-ghost" onClick={handleDownloadSample} title="Download a sample import file">
+            <FileSpreadsheet size={16} /> Sample file
           </button>
-          
-          <div>
-            <input 
-              type="file" 
-              accept=".csv" 
-              style={{ display: 'none' }} 
-              ref={fileInputRef}
-              onChange={handleImportCSV}
-            />
-            <button 
-              className="btn btn-outline" 
-              onClick={() => fileInputRef.current?.click()} 
-              disabled={isImporting}
-              title="Import from CSV"
-            >
-              <Upload size={16} /> {isImporting ? 'Importing...' : 'Import'}
-            </button>
-          </div>
-
-          <button className="btn btn-primary" onClick={openNewItemModal}>
-            <Plus size={16} /> New Item
+          <input type="file" accept=".csv" style={{ display: 'none' }} ref={fileInputRef} onChange={handleImportCSV} />
+          <button type="button" className="btn btn-outline" onClick={() => fileInputRef.current?.click()} disabled={isImporting}>
+            <Upload size={16} /> {isImporting ? 'Importing…' : 'Import'}
           </button>
-        </div>
-      </div>
-
-      {/* Filters */}
-      <div className="card" style={{ marginBottom: '1.5rem', padding: '1rem' }}>
-        <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
-          <div style={{ position: 'relative', flex: '1', minWidth: '250px' }}>
-            <Search size={18} style={{ position: 'absolute', left: '1rem', top: '50%', transform: 'translateY(-50%)', color: '#64748b' }} />
-            <input 
-              type="text" 
-              className="form-control" 
-              placeholder="Search by name or item code..." 
-              style={{ paddingLeft: '2.75rem' }}
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }} title="Show stock as of the end of this date">
-            <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#64748b' }}>Stock as of:</span>
-            <input
-              type="date"
-              className="form-control"
-              style={{ width: 'auto' }}
-              value={asOfDate}
-              max={todayLocal()}
-              onChange={(e) => setAsOfDate(e.target.value || todayLocal())}
-            />
-            {isPastDate && (
-              <button className="btn btn-outline" style={{ fontSize: '0.75rem', padding: '0.5rem 0.75rem' }} onClick={() => setAsOfDate(todayLocal())}>
-                Today
-              </button>
-            )}
-          </div>
-
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
-            <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#64748b', marginRight: '0.5rem' }}>Category:</span>
-            <button 
-              className={`btn ${categoryFilter === '' ? 'btn-primary' : 'btn-outline'}`} 
-              onClick={() => setCategoryFilter('')}
-              style={{ fontSize: '0.75rem', padding: '0.5rem 1rem' }}
-            >
-              All
-            </button>
-            {categories.map(cat => (
-              <button 
-                key={cat.id} 
-                className={`btn ${categoryFilter == cat.id ? 'btn-primary' : 'btn-outline'}`}
-                onClick={() => setCategoryFilter(cat.id)}
-                style={{ fontSize: '0.75rem', padding: '0.5rem 1rem' }}
-              >
-                {cat.name}
-              </button>
-            ))}
-          </div>
+          <button type="button" className="btn btn-primary" onClick={openNewItemModal}>
+            <Plus size={16} /> New item
+          </button>
         </div>
       </div>
 
       <div className="card">
+        <div className="toolbar">
+          <div className="search-field">
+            <Search size={16} />
+            <input
+              type="search"
+              className="form-control"
+              aria-label="Search items"
+              placeholder="Search by name or code"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
+          <select className="form-control" style={{ width: 'auto' }} aria-label="Category" value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)}>
+            <option value="">All categories</option>
+            {categories.map(cat => <option key={cat.id} value={cat.id}>{cat.name}</option>)}
+          </select>
+          <label className="field-inline">
+            Stock as of
+            <input type="date" className="form-control" value={asOfDate} max={todayLocal()} onChange={(e) => setAsOfDate(e.target.value || todayLocal())} />
+          </label>
+          {isPastDate && <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAsOfDate(todayLocal())}>Today</button>}
+          <span className="toolbar-end">{totalItems.toLocaleString()} items</span>
+        </div>
+
         <div className="table-responsive">
-          {loading ? (
-            <div style={{ padding: '2rem', textAlign: 'center' }}>Loading...</div>
-          ) : (
-            <table>
-              <thead>
-                <tr>
-                  <th>Category / Sub</th>
-                  <th>Item Code</th>
-                  <th>Item Name</th>
-                  <th>Unit</th>
-                  <th>{isPastDate ? `Stock (${asOfDate})` : 'Current Stock'}</th>
-                  <th>Status</th>
-                  <th style={{ textAlign: 'center' }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} style={{ textAlign: 'center', padding: '2rem' }}>No items found.</td>
+          <table>
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Item</th>
+                <th>Category</th>
+                <th className="num">{isPastDate ? 'Stock on date' : 'In stock'}</th>
+                <th className="num">Minimum</th>
+                <th>Status</th>
+                <th className="num" style={{ width: '1%' }}><span className="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                Array.from({ length: limit }).map((_, r) => (
+                  <tr key={r}>
+                    {Array.from({ length: 7 }).map((__, c) => <td key={c}><span className="skeleton-line" style={{ width: `${40 + ((r * 7 + c * 13) % 50)}%` }} /></td>)}
                   </tr>
-                ) : (
-                  items.map(item => {
-                    const lowStock = parseInt(item.total_quantity) <= parseInt(item.min_stock_level);
-                    return (
-                      <tr key={item.id}>
-                        <td>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                            <span className="status-badge" style={{ background: '#f1f5f9', color: '#475569', fontSize: '10px', width: 'fit-content' }}>{item.category_name}</span>
-                            <span style={{ fontSize: '12px', fontWeight: 600 }}>{item.subcategory_name}</span>
-                          </div>
-                        </td>
-                        <td><strong>{item.item_code}</strong></td>
-                        <td><strong>{item.name}</strong></td>
-                        <td>{item.unit}</td>
-                        <td>
-                          <span style={{ fontWeight: 600, color: lowStock ? '#ef4444' : 'inherit' }}>
-                            {item.total_quantity}
-                          </span>
-                        </td>
-                        <td>
-                          {lowStock ? (
-                            <span style={{ color: '#ef4444', display: 'flex', alignItems: 'center', gap: '0.25rem', fontSize: '0.75rem', fontWeight: 600 }}>
-                              <AlertTriangle size={14} /> LOW STOCK
-                            </span>
-                          ) : (
-                            <span style={{ color: '#10b981', fontSize: '0.75rem', fontWeight: 600 }}>HEALTHY</span>
+                ))
+              ) : items.length === 0 ? (
+                <tr><td colSpan={7}>
+                  <div className="empty-state">
+                    <span className="empty-state-title">{searchQuery ? `No items match “${searchQuery}”` : 'No items in this category yet'}</span>
+                    {searchQuery ? 'Check the spelling, or search by item code.' : 'Add an item, or import a CSV file.'}
+                    <div>
+                      {searchQuery
+                        ? <button type="button" className="btn btn-outline btn-sm" onClick={() => setSearchQuery('')}>Clear search</button>
+                        : <button type="button" className="btn btn-primary btn-sm" onClick={openNewItemModal}><Plus size={14} /> New item</button>}
+                    </div>
+                  </div>
+                </td></tr>
+              ) : (
+                items.map(item => {
+                  const qty = parseInt(item.total_quantity) || 0;
+                  const min = parseInt(item.min_stock_level) || 0;
+                  const state = stockState(item);
+                  const badge = { ok: 'badge-success', low: 'badge-warning', out: 'badge-danger', na: '' }[state];
+                  return (
+                    <tr key={item.id}>
+                      <td className="cell-muted">{item.item_code}</td>
+                      <td className="cell-strong">{item.name}</td>
+                      <td>
+                        {item.category_name || '—'}
+                        {item.subcategory_name && <span className="cell-sub">{item.subcategory_name}</span>}
+                      </td>
+                      <td className="num cell-strong" style={{ color: qty < 0 ? 'var(--ui-danger)' : state === 'na' ? 'var(--ui-text-3)' : undefined }}>
+                        {qty.toLocaleString('en-US')} <span className="stat-unit" style={{ marginLeft: 0 }}>{item.unit}</span>
+                      </td>
+                      <td className="num cell-muted">{min.toLocaleString('en-US')}</td>
+                      <td><span className={`badge ${badge}`}>{STATE_LABEL[state]}</span></td>
+                      <td>
+                        <div className="actions" style={{ justifyContent: 'flex-end' }}>
+                          {item.category_name?.toUpperCase() === 'PHARMACY' && (
+                            <button type="button" className="action-btn" onClick={() => openAdjustModal(item)} aria-label={`Adjust stock for ${item.name}`}>
+                              <SlidersHorizontal size={14} /> Adjust
+                            </button>
                           )}
-                        </td>
-                        <td>
-                          <div className="actions" style={{ justifyContent: 'center', gap: '0.5rem' }}>
-                            {item.category_name?.toUpperCase() === 'PHARMACY' && (
-                              <button 
-                                className="btn btn-outline" 
-                                style={{ padding: '0.25rem 0.5rem', color: '#10b981', borderColor: '#10b981' }}
-                                onClick={() => openAdjustModal(item)}
-                                title="Adjust Stock"
-                              >
-                                Adjust
-                              </button>
-                            )}
-                            <button 
-                              className="btn btn-outline" 
-                              style={{ padding: '0.25rem 0.5rem', color: '#2563eb' }}
-                              onClick={() => openEditModal(item)}
-                              title="Edit Item"
-                            >
-                              Edit
-                            </button>
-                            <button 
-                              className="btn btn-outline" 
-                              style={{ padding: '0.25rem 0.5rem', color: '#ef4444' }}
-                              onClick={() => handleDeleteItem(item.id)}
-                              title="Delete Item"
-                            >
-                              Remove
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          )}
+                          <button type="button" className="action-btn" onClick={() => openEditModal(item)} aria-label={`Edit ${item.name}`}>
+                            <Pencil size={14} /> Edit
+                          </button>
+                          <button type="button" className="action-btn delete-btn" onClick={() => handleDeleteItem(item.id)} aria-label={`Remove ${item.name}`}>
+                            <Trash2 size={14} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
         </div>
+
+        {!loading && totalItems > 0 && (
+          <div className="pagination-container">
+            <span className="page-summary">{(page - 1) * limit + 1}–{Math.min(page * limit, totalItems)} of {totalItems.toLocaleString()}</span>
+            {totalPages > 1 && (
+              <div className="pagination-controls">
+                <button type="button" className="btn btn-outline" disabled={page === 1} onClick={() => setPage(prev => Math.max(prev - 1, 1))}>
+                  <ChevronLeft size={16} /> Previous
+                </button>
+                <span className="page-info">Page {page} of {totalPages}</span>
+                <button type="button" className="btn btn-outline" disabled={page === totalPages} onClick={() => setPage(prev => Math.min(prev + 1, totalPages))}>
+                  Next <ChevronRight size={16} />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
-
-      {/* Pagination (already here) */}
-      
-      {/* Modals... */}
-
-      {/* Pagination */}
-      {!loading && totalPages > 1 && (
-        <div className="flex justify-between items-center mt-4">
-          <div className="text-sm text-gray-500">
-            Page {page} of {totalPages}
-          </div>
-          <div className="flex gap-2">
-            <button 
-              className="btn btn-outline" 
-              disabled={page === 1}
-              onClick={() => setPage(prev => Math.max(prev - 1, 1))}
-            >
-              Previous
-            </button>
-            <button 
-              className="btn btn-outline" 
-              disabled={page === totalPages}
-              onClick={() => setPage(prev => Math.min(prev + 1, totalPages))}
-            >
-              Next
-            </button>
-          </div>
-        </div>
-      )}
 
       {/* Modal: New Item */}
       {isItemModalOpen && (
