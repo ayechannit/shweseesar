@@ -1502,6 +1502,26 @@ app.get('/api/reports/referrals', authenticateToken, async (req, res) => {
 });
 
 // GET: Stock Reports
+// The date a stock transaction really happened. Back-dated sales set transaction_date,
+// while back-dated purchases (older rows) only set created_at, so take the earlier of the two.
+const STOCK_TX_DATE = 'LEAST(st.transaction_date, COALESCE(st.created_at, st.transaction_date))';
+
+// Validate a YYYY-MM-DD "as of" date; returns the end-of-day timestamp or null (= current stock)
+const parseAsOfDate = (asOf) => {
+  if (!asOf || !/^\d{4}-\d{2}-\d{2}$/.test(asOf)) return null;
+  return `${asOf} 23:59:59`;
+};
+
+// LEFT JOIN that yields, per batch, the quantity moved after the as-of date (alias lt.qty).
+// A batch's quantity on that date = sb.quantity - COALESCE(lt.qty, 0).
+const stockAfterDateJoin = (paramRef) => `
+  LEFT JOIN (
+    SELECT st.batch_id, SUM(st.quantity) AS qty
+    FROM stock_transactions st
+    WHERE ${STOCK_TX_DATE} > ${paramRef}::timestamp
+    GROUP BY st.batch_id
+  ) lt ON lt.batch_id = sb.id`;
+
 app.get('/api/reports/stock', authenticateToken, async (req, res) => {
   const { start_date, end_date } = req.query;
   const start = start_date || new Date().toISOString().split('T')[0];
@@ -1542,11 +1562,11 @@ app.get('/api/reports/stock', authenticateToken, async (req, res) => {
         WHERE quantity > 0`),
       // Stock Movement (IN/OUT Log)
       db.query(`
-       SELECT st.transaction_date as date, si.item_code, si.name as item_name, st.type, st.quantity, st.reason
+       SELECT ${STOCK_TX_DATE} as date, si.item_code, si.name as item_name, st.type, st.quantity, st.reason
        FROM stock_transactions st
        JOIN stock_items si ON st.item_id = si.id
-       WHERE st.transaction_date >= $1 AND st.transaction_date <= $2
-       ORDER BY st.transaction_date DESC`, [start, end]),
+       WHERE ${STOCK_TX_DATE} >= $1 AND ${STOCK_TX_DATE} <= $2
+       ORDER BY date DESC, st.id DESC`, [start, end]),
       // Item Profitability
       db.query(`
         SELECT 
@@ -1580,7 +1600,7 @@ app.get('/api/reports/stock', authenticateToken, async (req, res) => {
           SUM(ABS(st.quantity) * COALESCE(sb.purchase_price, 0)) as total_value
         FROM stock_transactions st
         LEFT JOIN stock_batches sb ON st.batch_id = sb.id
-        WHERE st.type = 'IN' AND st.transaction_date >= $1 AND st.transaction_date <= $2
+        WHERE st.type = 'IN' AND ${STOCK_TX_DATE} >= $1 AND ${STOCK_TX_DATE} <= $2
         GROUP BY source
         ORDER BY total_value DESC`, [start, end])
     ]);
@@ -1660,26 +1680,30 @@ app.get('/api/reports/patients', authenticateToken, async (req, res) => {
 });
 
 // GET: Stock Balance Report with accurate valuation
+// Optional ?as_of=YYYY-MM-DD gives the balance at the end of that day instead of now.
 app.get('/api/reports/stock-balance', authenticateToken, async (req, res) => {
   try {
+    const asOf = parseAsOfDate(req.query.as_of);
+    const qty = asOf ? '(sb.quantity - COALESCE(lt.qty, 0))' : 'sb.quantity';
     const query = `
-      SELECT 
+      SELECT
         si.id, si.item_code, si.name, ic.name as category_name, isc.name as subcategory_name, si.unit, si.min_stock_level,
-        COALESCE(SUM(sb.quantity), 0) as total_quantity,
-        COALESCE(SUM(sb.quantity * sb.purchase_price), 0) as total_value,
-        CASE 
-          WHEN SUM(sb.quantity) > 0 THEN SUM(sb.quantity * sb.purchase_price) / SUM(sb.quantity)
-          ELSE si.default_purchase_price 
+        COALESCE(SUM(${qty}), 0) as total_quantity,
+        COALESCE(SUM(${qty} * sb.purchase_price), 0) as total_value,
+        CASE
+          WHEN SUM(${qty}) > 0 THEN SUM(${qty} * sb.purchase_price) / SUM(${qty})
+          ELSE si.default_purchase_price
         END as avg_cost
       FROM stock_items si
       LEFT JOIN item_subcategories isc ON si.subcategory_id = isc.id
       LEFT JOIN item_categories ic ON isc.category_id = ic.id
       LEFT JOIN stock_batches sb ON si.id = sb.item_id
+      ${asOf ? stockAfterDateJoin('$1') : ''}
       WHERE si.is_active = true
       GROUP BY si.id, ic.name, isc.name, si.item_code, si.name, si.unit, si.min_stock_level
       ORDER BY ic.name, si.name
     `;
-    const result = await db.query(query);
+    const result = await db.query(query, asOf ? [asOf] : []);
     res.json(result.rows);
   } catch (err) {
     console.error('STOCK BALANCE REPORT API ERROR:', err);
@@ -1970,24 +1994,51 @@ app.delete('/api/appointments/:id', authenticateToken, async (req, res) => {
 // --- Stock Management Module Routes ---
 
 // GET: Export Stock Items to CSV
+// Shared filters for the inventory list & export: subcategory_id / category_id / search
+const buildStockItemFilters = (query) => {
+  const { subcategory_id, category_id, search } = query;
+  let whereClause = 'WHERE si.is_active = true';
+  const params = [];
+  if (subcategory_id) {
+    params.push(subcategory_id);
+    whereClause += ` AND si.subcategory_id = $${params.length}`;
+  } else if (category_id) {
+    params.push(category_id);
+    whereClause += ` AND ic.id = $${params.length}`;
+  }
+  if (search) {
+    params.push(`%${search}%`);
+    whereClause += ` AND (si.name ILIKE $${params.length} OR si.item_code ILIKE $${params.length})`;
+  }
+  return { whereClause, params };
+};
+
 app.get('/api/stock/items/export', authenticateToken, async (req, res) => {
   try {
+    const { whereClause, params } = buildStockItemFilters(req.query);
+    const asOf = parseAsOfDate(req.query.as_of);
+    if (asOf) params.push(asOf);
+    const qty = asOf ? '(sb.quantity - COALESCE(lt.qty, 0))' : 'sb.quantity';
     const query = `
-      SELECT 
+      SELECT
         si.item_code, si.name, ic.name as category, isc.name as subcategory,
         si.unit, si.min_stock_level, si.default_purchase_price, si.default_sale_price,
-        COALESCE((SELECT SUM(sb.quantity) FROM stock_batches sb WHERE sb.item_id = si.id), 0) as current_stock
+        COALESCE(SUM(${qty}), 0) as current_stock
       FROM stock_items si
       LEFT JOIN item_subcategories isc ON si.subcategory_id = isc.id
       LEFT JOIN item_categories ic ON isc.category_id = ic.id
-      WHERE si.is_active = true
+      LEFT JOIN stock_batches sb ON si.id = sb.item_id
+      ${asOf ? stockAfterDateJoin(`$${params.length}`) : ''}
+      ${whereClause}
+      GROUP BY si.id, ic.name, isc.name
       ORDER BY ic.name, isc.name, si.name
     `;
-    const result = await db.query(query);
-    
+    const result = await db.query(query, params);
+
     // toCsv quotes every field that needs it (item codes/names can contain commas or quotes)
     const csvData = toCsv(
-      ['Item Code', 'Name', 'Category', 'Subcategory', 'Unit', 'Min Stock Level', 'Purchase Price', 'Sale Price', 'Current Stock'],
+      ['Item Code', 'Name', 'Category', 'Subcategory', 'Unit', 'Min Stock Level', 'Purchase Price', 'Sale Price',
+        asOf ? `Stock as of ${req.query.as_of}` : 'Current Stock'],
       result.rows.map(row => [row.item_code, row.name, row.category, row.subcategory, row.unit,
         row.min_stock_level || 0, row.default_purchase_price || 0, row.default_sale_price || 0, row.current_stock || 0])
     );
@@ -2127,31 +2178,12 @@ app.post('/api/stock/items/import', authenticateToken, upload.single('file'), (r
 
 // List all stock items with current aggregate quantity
 app.get('/api/stock/items', authenticateToken, async (req, res) => {
-  const { subcategory_id, category_id, search } = req.query; 
   const page = parseInt(req.query.page) || 1;
   const limit = parseInt(req.query.limit) || 10;
   const offset = (page - 1) * limit;
 
   try {
-    let whereClause = 'WHERE si.is_active = true';
-    const params = [];
-    let paramIndex = 1;
-
-    if (subcategory_id) {
-      whereClause += ` AND si.subcategory_id = $${paramIndex}`;
-      params.push(subcategory_id);
-      paramIndex++;
-    } else if (category_id) {
-      whereClause += ` AND ic.id = $${paramIndex}`;
-      params.push(category_id);
-      paramIndex++;
-    }
-
-    if (search) {
-      whereClause += ` AND (si.name ILIKE $${paramIndex} OR si.item_code ILIKE $${paramIndex})`;
-      params.push(`%${search}%`);
-      paramIndex++;
-    }
+    const { whereClause, params } = buildStockItemFilters(req.query);
 
     // Get total count
     const countSql = `
@@ -2164,25 +2196,31 @@ app.get('/api/stock/items', authenticateToken, async (req, res) => {
     const countRes = await db.query(countSql, params);
     const total = parseInt(countRes.rows[0].count);
 
+    // Optional ?as_of=YYYY-MM-DD: show each item's stock at the end of that day
+    const asOf = parseAsOfDate(req.query.as_of);
+    const dataParams = asOf ? [...params, asOf] : [...params];
+    const qty = asOf ? '(sb.quantity - COALESCE(lt.qty, 0))' : 'sb.quantity';
+
     // Get paginated data
     let dataSql = `
-      SELECT 
-        si.*, 
-        isc.name as subcategory_name, 
+      SELECT
+        si.*,
+        isc.name as subcategory_name,
         ic.name as category_name,
         ic.id as category_id,
-        COALESCE(SUM(sb.quantity), 0) as total_quantity
+        COALESCE(SUM(${qty}), 0) as total_quantity
       FROM stock_items si
       LEFT JOIN item_subcategories isc ON si.subcategory_id = isc.id
       LEFT JOIN item_categories ic ON isc.category_id = ic.id
       LEFT JOIN stock_batches sb ON si.id = sb.item_id
+      ${asOf ? stockAfterDateJoin(`$${dataParams.length}`) : ''}
       ${whereClause}
-      GROUP BY si.id, isc.name, ic.name, ic.id 
+      GROUP BY si.id, isc.name, ic.name, ic.id
       ORDER BY ic.name, isc.name, si.name
-      LIMIT $${paramIndex} OFFSET $${paramIndex + 1}
+      LIMIT $${dataParams.length + 1} OFFSET $${dataParams.length + 2}
     `;
-    
-    const result = await db.query(dataSql, [...params, limit, offset]);
+
+    const result = await db.query(dataSql, [...dataParams, limit, offset]);
 
     res.json({
       data: result.rows,
@@ -3911,8 +3949,8 @@ app.put('/api/purchases/:id', authenticateToken, async (req, res) => {
       const batchId = batchRes.rows[0].id;
 
       await client.query(`
-        INSERT INTO stock_transactions (item_id, batch_id, type, quantity, reason, created_by${created_at ? ', created_at' : ''})
-        VALUES ($1, $2, $3, $4, $5, $6${created_at ? ', $7' : ''})
+        INSERT INTO stock_transactions (item_id, batch_id, type, quantity, reason, created_by${created_at ? ', created_at, transaction_date' : ''})
+        VALUES ($1, $2, $3, $4, $5, $6${created_at ? ', $7, $7' : ''})
       `, [item.item_id, batchId, 'IN', item.quantity, `Purchase Invoice ${invoice_number}`, req.user.id, ...(created_at ? [created_at] : [])]);
     }
 
@@ -4071,8 +4109,8 @@ app.post('/api/purchases', authenticateToken, async (req, res) => {
 
       // Log transaction
       const txQuery = `
-        INSERT INTO stock_transactions (item_id, batch_id, type, quantity, reason, created_by${created_at ? ', created_at' : ''})
-        VALUES ($1, $2, $3, $4, $5, $6${created_at ? ', $7' : ''})
+        INSERT INTO stock_transactions (item_id, batch_id, type, quantity, reason, created_by${created_at ? ', created_at, transaction_date' : ''})
+        VALUES ($1, $2, $3, $4, $5, $6${created_at ? ', $7, $7' : ''})
       `;
       const txParams = [item.item_id, batchId, 'IN', item.quantity, `Purchase Invoice ${invoice_number}`, req.user.id];
       if (created_at) {

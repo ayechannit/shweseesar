@@ -2,6 +2,13 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Package, Plus, ArrowDown, ArrowUp, AlertTriangle, X, Search, Download, Upload, FileSpreadsheet } from 'lucide-react';
 import { API_BASE } from '../../config';
 import apiRequest from '../../utils/api';
+import { downloadFile } from '../../utils/download';
+
+// Today as YYYY-MM-DD in the browser's local time zone
+const todayLocal = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 export default function StockManagement() {
   const [items, setItems] = useState([]);
@@ -10,6 +17,9 @@ export default function StockManagement() {
   const [loading, setLoading] = useState(true);
   const [categoryFilter, setCategoryFilter] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  // Show stock quantities as of the end of this date (today = current stock)
+  const [asOfDate, setAsOfDate] = useState(todayLocal());
+  const isPastDate = asOfDate < todayLocal();
   
   // Pagination state
   const [page, setPage] = useState(1);
@@ -58,12 +68,12 @@ export default function StockManagement() {
 
   useEffect(() => {
     setPage(1); // Reset to page 1 when filter changes
-  }, [categoryFilter, searchQuery]);
+  }, [categoryFilter, searchQuery, asOfDate]);
 
   useEffect(() => {
     fetchItems();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [categoryFilter, searchQuery, page]);
+  }, [categoryFilter, searchQuery, asOfDate, page]);
 
   const fetchCategories = async () => {
     try {
@@ -96,7 +106,8 @@ export default function StockManagement() {
       let url = `/stock/items?page=${page}&limit=${limit}`;
       if (categoryFilter) url += `&category_id=${categoryFilter}`;
       if (searchQuery) url += `&search=${encodeURIComponent(searchQuery)}`;
-      
+      if (isPastDate) url += `&as_of=${asOfDate}`;
+
       const res = await apiRequest(url);
       const result = await res.json();
       setItems(result.data || []);
@@ -285,21 +296,13 @@ export default function StockManagement() {
 
   const handleExportCSV = async () => {
     try {
-      const res = await fetch(`${API_BASE}/stock/items/export`, {
-        headers: {
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        }
-      });
-      if (!res.ok) throw new Error('Export failed');
-      const blob = await res.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = 'stock_items.csv';
-      document.body.appendChild(a);
-      a.click();
-      window.URL.revokeObjectURL(url);
-      a.remove();
+      // Export follows the on-screen filters (category, search, as-of date)
+      const params = new URLSearchParams();
+      if (categoryFilter) params.append('category_id', categoryFilter);
+      if (searchQuery) params.append('search', searchQuery);
+      if (isPastDate) params.append('as_of', asOfDate);
+      const name = isPastDate ? `stock_items_as_of_${asOfDate}.csv` : 'stock_items.csv';
+      await downloadFile(`/stock/items/export?${params.toString()}`, name);
     } catch (err) {
       console.error(err);
       alert('Failed to export CSV');
@@ -420,6 +423,23 @@ export default function StockManagement() {
             />
           </div>
 
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }} title="Show stock as of the end of this date">
+            <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#64748b' }}>Stock as of:</span>
+            <input
+              type="date"
+              className="form-control"
+              style={{ width: 'auto' }}
+              value={asOfDate}
+              max={todayLocal()}
+              onChange={(e) => setAsOfDate(e.target.value || todayLocal())}
+            />
+            {isPastDate && (
+              <button className="btn btn-outline" style={{ fontSize: '0.75rem', padding: '0.5rem 0.75rem' }} onClick={() => setAsOfDate(todayLocal())}>
+                Today
+              </button>
+            )}
+          </div>
+
           <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
             <span style={{ fontSize: '0.85rem', fontWeight: 600, color: '#64748b', marginRight: '0.5rem' }}>Category:</span>
             <button 
@@ -455,7 +475,7 @@ export default function StockManagement() {
                   <th>Item Code</th>
                   <th>Item Name</th>
                   <th>Unit</th>
-                  <th>Current Stock</th>
+                  <th>{isPastDate ? `Stock (${asOfDate})` : 'Current Stock'}</th>
                   <th>Status</th>
                   <th style={{ textAlign: 'center' }}>Actions</th>
                 </tr>

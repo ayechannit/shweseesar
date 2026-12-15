@@ -2,12 +2,21 @@ import React, { useState, useEffect } from 'react';
 import { Package, Search, Download, Printer, Filter, Calendar, ArrowRight, History, BarChart3 } from 'lucide-react';
 
 import apiRequest from '../../utils/api';
+import { saveCsv } from '../../utils/csv';
+
+// Today as YYYY-MM-DD in the browser's local time zone
+const todayLocal = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 export default function StockBalanceReport() {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [filterCategory, setFilterCategory] = useState('Pharmacy');
+  // Stock Balance tab: show the balance as of the end of this day
+  const [balanceDate, setBalanceDate] = useState(todayLocal());
 
   // New Tab States: 'balance', 'movement', or 'analytics'
   const [activeTab, setActiveTab] = useState('balance'); 
@@ -22,7 +31,8 @@ export default function StockBalanceReport() {
 
   useEffect(() => {
     fetchStockItems();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [balanceDate]);
 
   useEffect(() => {
     if (activeTab === 'movement' || activeTab === 'analytics') {
@@ -33,7 +43,8 @@ export default function StockBalanceReport() {
   const fetchStockItems = async () => {
     setLoading(true);
     try {
-      const res = await apiRequest('/reports/stock-balance');
+      const asOf = balanceDate && balanceDate < todayLocal() ? `?as_of=${balanceDate}` : '';
+      const res = await apiRequest(`/reports/stock-balance${asOf}`);
       if (res.ok) {
         const data = await res.json();
         setItems(data || []);
@@ -87,6 +98,64 @@ export default function StockBalanceReport() {
     window.print();
   };
 
+  const handleExport = () => {
+    if (activeTab === 'balance') {
+      saveCsv(
+        `stock_balance_${balanceDate}.csv`,
+        ['Item Code', 'Item Name', 'Category', 'Unit', `Balance Qty (as of ${balanceDate})`, 'Min Stock Level', 'Avg. Cost', 'Total Value', 'Status'],
+        [
+          ...filteredItems.map(item => {
+            const qty = parseInt(item.total_quantity) || 0;
+            return [
+              item.item_code, item.name, item.category_name || '', item.unit || '', qty,
+              parseInt(item.min_stock_level) || 0,
+              parseFloat(item.avg_cost) || 0, parseFloat(item.total_value) || 0,
+              qty <= (parseInt(item.min_stock_level) || 0) ? 'LOW' : 'OK'
+            ];
+          }),
+          [],
+          ['', 'Total', '', '', '', '', '', totalValuation, '']
+        ]
+      );
+    } else if (activeTab === 'movement') {
+      saveCsv(
+        `stock_movement_${startDate}_to_${endDate}.csv`,
+        ['Date', 'Stock Code', 'Item Name', 'Type', 'Qty', 'Reason'],
+        filteredMovement.map(m => [
+          new Date(m.date).toLocaleString(), m.item_code || '', m.item_name, m.type, m.quantity, m.reason || ''
+        ])
+      );
+    } else if (activeTab === 'analytics' && historyData) {
+      // One file, one section per analytics table
+      const rows = [
+        ['Inventory Analytics', `${startDate} to ${endDate}`],
+        [],
+        ['Asset Valuation (MMK)', historyData.valuation || 0],
+        ['Low Stock Items', historyData.lowStock?.length || 0],
+        ['Expiring Soon Batches', historyData.expiringSoon?.length || 0],
+        [],
+        ['Stock Addition Breakdown'],
+        ['Source', 'Qty Added', 'Value Added (MMK)'],
+        ...(historyData.additionBreakdown || []).map(b => [b.source, parseInt(b.total_qty) || 0, parseFloat(b.total_value) || 0]),
+        [],
+        ['Profit Margins Analysis (Top 20 Items)'],
+        ['Item', 'Purchase Price', 'Sale Price', 'Margin Amt', 'Margin %'],
+        ...(historyData.itemProfitability || []).map(p => [p.name, parseFloat(p.p_price) || 0, parseFloat(p.s_price) || 0, parseFloat(p.margin_amt) || 0, p.margin_pct]),
+        [],
+        ['Low Stock Items'],
+        ['Item', 'Unit', 'Min Stock Level', 'Current Qty'],
+        ...(historyData.lowStock || []).map(l => [l.name, l.unit || '', l.min_stock_level, l.current_qty]),
+        [],
+        ['Expiring Soon Batches (next 30 days)'],
+        ['Item', 'Batch Number', 'Expiry Date', 'Qty'],
+        ...(historyData.expiringSoon || []).map(e => [e.item_name, e.batch_number || '', e.expiry_date ? String(e.expiry_date).split('T')[0] : '', e.quantity]),
+      ];
+      saveCsv(`inventory_analytics_${startDate}_to_${endDate}.csv`, rows[0], rows.slice(1));
+    }
+  };
+
+  const exportDisabled = activeTab === 'balance' ? loading : (historyLoading || !historyData);
+
   return (
     <div className="modern-dashboard" style={{ padding: '2rem', backgroundColor: '#f8fafc', minHeight: '100vh' }}>
       
@@ -101,7 +170,20 @@ export default function StockBalanceReport() {
         <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
           {activeTab === 'balance' && (
             <>
-              <select 
+              {/* Balance "as of" date */}
+              <div title="Stock balance as of the end of this date" style={{ display: 'flex', alignItems: 'center', background: 'white', padding: '0.5rem 1rem', borderRadius: '12px', border: '1px solid #cbd5e1' }}>
+                <Calendar size={16} color="#94a3b8" style={{ marginRight: '8px' }} />
+                <span style={{ fontSize: '0.8rem', fontWeight: 600, color: '#64748b', marginRight: '6px' }}>As of</span>
+                <input
+                  type="date"
+                  value={balanceDate}
+                  max={todayLocal()}
+                  onChange={e => setBalanceDate(e.target.value || todayLocal())}
+                  style={{ border: 'none', outline: 'none', fontSize: '0.875rem', fontWeight: 600, color: '#1e293b', cursor: 'pointer' }}
+                />
+              </div>
+
+              <select
                 value={filterCategory}
                 onChange={(e) => setFilterCategory(e.target.value)}
                 style={{ padding: '0.6rem 1rem', borderRadius: '0.75rem', border: '1px solid #cbd5e1', outline: 'none', backgroundColor: 'white', fontWeight: 600, cursor: 'pointer' }}
@@ -189,6 +271,10 @@ export default function StockBalanceReport() {
             </div>
           )}
           
+          <button onClick={handleExport} disabled={exportDisabled} title="Export this tab to CSV" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.6rem 1.25rem', backgroundColor: 'white', color: '#1e293b', border: '1px solid #cbd5e1', borderRadius: '0.75rem', fontWeight: 600, cursor: exportDisabled ? 'not-allowed' : 'pointer', opacity: exportDisabled ? 0.5 : 1, boxShadow: '0 1px 2px rgba(0,0,0,0.05)' }}>
+            <Download size={18} /> Export
+          </button>
+
           <button onClick={handlePrint} style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.6rem 1.25rem', backgroundColor: 'white', color: '#1e293b', border: '1px solid #cbd5e1', borderRadius: '0.75rem', fontWeight: 600, cursor: 'pointer', boxShadow: '0 1px 2px rgba(0,0,0,0.05)' }}>
             <Printer size={18} /> Print
           </button>
@@ -271,7 +357,7 @@ export default function StockBalanceReport() {
               <div style={{ fontSize: '2rem', fontWeight: 800, color: '#0f172a', marginTop: '0.5rem' }}>{filteredItems.length}</div>
             </div>
             <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '1rem', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgba(0,0,0,0.02)', borderLeft: '4px solid #10b981' }}>
-              <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Total Asset Valuation</span>
+              <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#64748b', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Total Asset Valuation{balanceDate < todayLocal() ? ` (as of ${balanceDate})` : ''}</span>
               <div style={{ fontSize: '2rem', fontWeight: 800, color: '#059669', marginTop: '0.5rem' }}>
                 {totalValuation.toLocaleString()} <span style={{ fontSize: '1rem', color: '#94a3b8' }}>MMK</span>
               </div>
