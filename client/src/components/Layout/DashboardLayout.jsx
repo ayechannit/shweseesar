@@ -17,6 +17,7 @@ const masterDataLinks = [
   { path: '/referred_persons', label: 'Referred Persons', icon: Share2, permission: 'access_master_referrers' },
   { path: '/laboratories', label: 'Laboratories', icon: FlaskConical, permission: 'access_master_laboratories' },
   { path: '/refer_clinics', label: 'Refer Clinics', icon: Monitor, permission: 'access_master_refer_clinics' },
+  { path: '/expense_categories', label: 'Expense Categories', icon: Wallet, permission: 'access_master_expense_categories' },
   { path: '/voucher-settings', label: 'Voucher Settings', icon: Settings, permission: 'access_voucher_settings' },
 ];
 

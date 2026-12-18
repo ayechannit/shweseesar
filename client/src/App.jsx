@@ -82,6 +82,7 @@ function App() {
             <Route path="/item_categories" element={<ProtectedRoute requiredPermission="access_master_categories"><MasterDataPage type="item_categories" /></ProtectedRoute>} />
             <Route path="/item_subcategories" element={<ProtectedRoute requiredPermission="access_master_subcategories"><MasterDataPage type="item_subcategories" /></ProtectedRoute>} />
             <Route path="/laboratories" element={<ProtectedRoute requiredPermission="access_master_laboratories"><MasterDataPage type="laboratories" /></ProtectedRoute>} />
+            <Route path="/expense_categories" element={<ProtectedRoute requiredPermission="access_master_expense_categories"><MasterDataPage type="expense_categories" /></ProtectedRoute>} />
             <Route path="/refer_clinics" element={<ProtectedRoute requiredPermission="access_master_refer_clinics"><MasterDataPage type="refer_clinics" /></ProtectedRoute>} />
             
             <Route path="*" element={<Navigate to="/reception" replace />} />

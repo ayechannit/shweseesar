@@ -69,7 +69,8 @@ const ALLOWED_TABLES = [
   'item_categories',
   'item_subcategories',
   'laboratories',
-  'refer_clinics'
+  'refer_clinics',
+  'expense_categories'
 ];
 
 // Helper function to validate table name
@@ -185,8 +186,33 @@ app.get('/api/master-data/:table', authenticateToken, validateTable, async (req,
   }
 });
 
+// Expense categories: name required, no duplicates (case-insensitive), and a rename carries over to its expenses.
+const expenseCategoryGuard = async (req, res, next) => {
+  if (req.params.table !== 'expense_categories') return next();
+  try {
+    await ensureExpensesTable();
+    const name = (req.body.name || '').trim();
+    if (!name) return res.status(400).json({ error: 'Category name is required' });
+    req.body.name = name;
+    const id = req.params.id || null;
+    const dup = await db.query(
+      `SELECT 1 FROM expense_categories WHERE is_active = true AND LOWER(name) = LOWER($1) AND ($2::int IS NULL OR id <> $2::int)`,
+      [name, id]
+    );
+    if (dup.rows.length > 0) return res.status(400).json({ error: `A category named "${name}" already exists` });
+    if (id) {
+      const old = await db.query('SELECT name FROM expense_categories WHERE id = $1 AND is_active = true', [id]);
+      req.oldExpenseCategory = old.rows[0] ? old.rows[0].name : null;
+    }
+    next();
+  } catch (err) {
+    console.error('EXPENSE CATEGORY CHECK ERROR:', err);
+    res.status(500).json({ error: 'Failed to check category' });
+  }
+};
+
 // POST: Create a new record
-app.post('/api/master-data/:table', authenticateToken, validateTable, async (req, res) => {
+app.post('/api/master-data/:table', authenticateToken, validateTable, expenseCategoryGuard, async (req, res) => {
   const { table } = req.params;
   const data = req.body;
   
@@ -231,7 +257,7 @@ app.post('/api/master-data/:table', authenticateToken, validateTable, async (req
 });
 
 // PUT: Update an existing record
-app.put('/api/master-data/:table/:id', authenticateToken, validateTable, async (req, res) => {
+app.put('/api/master-data/:table/:id', authenticateToken, validateTable, expenseCategoryGuard, async (req, res) => {
   const { table, id } = req.params;
   const data = req.body;
   
@@ -268,6 +294,12 @@ app.put('/api/master-data/:table/:id', authenticateToken, validateTable, async (
     const result = await db.query(query, values);
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Record not found or already deleted' });
+    }
+    if (table === 'expense_categories' && req.oldExpenseCategory && req.oldExpenseCategory !== result.rows[0].name) {
+      await db.query(
+        `UPDATE daily_expenses SET category = $1, updated_at = CURRENT_TIMESTAMP WHERE category = $2 AND is_active = true`,
+        [result.rows[0].name, req.oldExpenseCategory]
+      );
     }
     res.json(result.rows[0]);
   } catch (err) {
@@ -337,8 +369,12 @@ const cleanExpense = (row) => {
     notes: (row.notes || '').trim() || null,
   };
 };
-const expenseError = (e) => {
+// Category must be one of the active Master Data categories (allowed: keeping an entry's current category)
+const activeExpenseCategories = async () =>
+  (await db.query('SELECT name FROM expense_categories WHERE is_active = true')).rows.map(x => x.name);
+const expenseError = (e, active, keep = null) => {
   if (!e.category) return 'Category is required';
+  if (active && e.category !== keep && !active.includes(e.category)) return `"${e.category}" is not an expense category. Add it in Master Data → Expense Categories first.`;
   if (!Number.isFinite(e.amount) || e.amount <= 0) return 'Amount must be greater than 0';
   return null;
 };
@@ -393,8 +429,13 @@ app.get('/api/expenses', authenticateToken, canExpenses, async (req, res) => {
 app.get('/api/expenses/categories', authenticateToken, canExpenses, async (req, res) => {
   try {
     await ensureExpensesTable();
-    const r = await db.query(`SELECT DISTINCT category FROM daily_expenses WHERE is_active = true ORDER BY category`);
-    res.json(r.rows.map(x => x.category));
+    // Active categories from Master Data, plus any still used on expenses (e.g. a category deleted later) for filtering
+    const [master, used] = await Promise.all([
+      db.query(`SELECT name FROM expense_categories WHERE is_active = true ORDER BY name`),
+      db.query(`SELECT DISTINCT category FROM daily_expenses WHERE is_active = true ORDER BY category`),
+    ]);
+    const active = master.rows.map(x => x.name);
+    res.json({ active, used: used.rows.map(x => x.category) });
   } catch (err) {
     console.error('EXPENSE CATEGORIES ERROR:', err);
     res.status(500).json({ error: 'Failed to load categories' });
@@ -410,14 +451,15 @@ app.post('/api/expenses', authenticateToken, canExpenses, async (req, res) => {
   }
   const rows = items.map(cleanExpense);
   if (rows.length === 0) return res.status(400).json({ error: 'Add at least one expense' });
-  for (let i = 0; i < rows.length; i++) {
-    const msg = expenseError(rows[i]);
-    if (msg) return res.status(400).json({ error: rows.length > 1 ? `Row ${i + 1}: ${msg}` : msg });
-  }
 
   let client;
   try {
     await ensureExpensesTable();
+    const active = await activeExpenseCategories();
+    for (let i = 0; i < rows.length; i++) {
+      const msg = expenseError(rows[i], active);
+      if (msg) return res.status(400).json({ error: rows.length > 1 ? `Row ${i + 1}: ${msg}` : msg });
+    }
     client = await db.pool.connect();
     await client.query('BEGIN');
     const saved = [];
@@ -447,10 +489,12 @@ app.put('/api/expenses/:id', authenticateToken, canExpenses, async (req, res) =>
   if (!expenseDate || !/^\d{4}-\d{2}-\d{2}$/.test(expenseDate)) {
     return res.status(400).json({ error: 'A valid expense date is required' });
   }
-  const msg = expenseError(r);
-  if (msg) return res.status(400).json({ error: msg });
   try {
     await ensureExpensesTable();
+    const current = await db.query('SELECT category FROM daily_expenses WHERE id = $1 AND is_active = true', [req.params.id]);
+    if (current.rows.length === 0) return res.status(404).json({ error: 'Expense not found' });
+    const msg = expenseError(r, await activeExpenseCategories(), current.rows[0].category);
+    if (msg) return res.status(400).json({ error: msg });
     const result = await db.query(
       `UPDATE daily_expenses
        SET expense_date = $1, category = $2, description = $3, paid_to = $4, amount = $5, notes = $6,

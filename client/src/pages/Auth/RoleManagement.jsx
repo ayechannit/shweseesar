@@ -49,6 +49,7 @@ const AVAILABLE_PERMISSIONS = [
   { id: 'access_master_referrers', label: 'Master Data: Access Referred Persons' },
   { id: 'access_master_laboratories', label: 'Master Data: Access Laboratories' },
   { id: 'access_master_refer_clinics', label: 'Master Data: Access Refer Clinics' },
+  { id: 'access_master_expense_categories', label: 'Master Data: Access Expense Categories' },
   { id: 'access_voucher_settings', label: 'Master Data: Access Voucher Settings' },
 ];
 

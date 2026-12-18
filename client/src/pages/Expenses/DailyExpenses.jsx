@@ -5,21 +5,6 @@ import apiRequest from '../../utils/api';
 import { saveCsv } from '../../utils/csv';
 import SavingOverlay from '../../components/SavingOverlay';
 
-// Suggested categories; staff can also type a new one, and categories already used are added to the list.
-const DEFAULT_CATEGORIES = [
-  'Clinic Supplies',
-  'CF Fees',
-  'Utilities (Electricity / Water)',
-  'Phone & Internet',
-  'Staff Meals',
-  'Transport',
-  'Repairs & Maintenance',
-  'Cleaning',
-  'Salary',
-  'Rent',
-  'Other',
-];
-
 const pad = (n) => String(n).padStart(2, '0');
 const toYmd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const todayYmd = () => toYmd(new Date());
@@ -37,7 +22,8 @@ export default function DailyExpenses() {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
   const [summary, setSummary] = useState({ total_amount: 0, by_category: [], by_day: [] });
-  const [usedCategories, setUsedCategories] = useState([]);
+  // active: categories from Master Data (for entry); used: every category on an expense (for the filter)
+  const [categoryLists, setCategoryLists] = useState({ active: [], used: [] });
 
   const [currentPage, setCurrentPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -54,9 +40,10 @@ export default function DailyExpenses() {
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
 
-  const categories = useMemo(
-    () => Array.from(new Set([...DEFAULT_CATEGORIES, ...usedCategories])),
-    [usedCategories]
+  const categories = categoryLists.active;
+  const filterCategories = useMemo(
+    () => Array.from(new Set([...categoryLists.active, ...categoryLists.used])).sort((a, b) => a.localeCompare(b)),
+    [categoryLists]
   );
 
   const queryString = (extra = {}, f = filters) => new URLSearchParams({
@@ -86,7 +73,7 @@ export default function DailyExpenses() {
   const fetchCategories = async () => {
     try {
       const res = await apiRequest('/expenses/categories');
-      if (res && res.ok) setUsedCategories(await res.json());
+      if (res && res.ok) setCategoryLists(await res.json());
     } catch (err) {
       console.error('Failed to fetch expense categories', err);
     }
@@ -250,9 +237,6 @@ export default function DailyExpenses() {
   return (
     <div>
       <SavingOverlay show={saving} />
-      <datalist id="expense-categories">
-        {categories.map(c => <option key={c} value={c} />)}
-      </datalist>
 
       <div className="page-header">
         <div>
@@ -284,7 +268,7 @@ export default function DailyExpenses() {
             <label className="form-label">Category</label>
             <select className="form-control" name="category" value={filters.category} onChange={handleFilterChange}>
               <option value="">All Categories</option>
-              {usedCategories.map(c => <option key={c} value={c}>{c}</option>)}
+              {filterCategories.map(c => <option key={c} value={c}>{c}</option>)}
             </select>
           </div>
           <div>
@@ -482,11 +466,14 @@ export default function DailyExpenses() {
                     {addRows.map((r, i) => (
                       <tr key={i}>
                         <td>
-                          <input
-                            className="form-control" list="expense-categories" placeholder="Choose or type..."
+                          <select
+                            className="form-control"
                             value={r.category} onChange={(e) => updateAddRow(i, 'category', e.target.value)}
                             required={!!(r.description || r.paid_to || r.amount)}
-                          />
+                          >
+                            <option value="">Select category</option>
+                            {categories.map(c => <option key={c} value={c}>{c}</option>)}
+                          </select>
                         </td>
                         <td>
                           <input className="form-control" placeholder="e.g. Gloves, CF fee for Dr..." value={r.description} onChange={(e) => updateAddRow(i, 'description', e.target.value)} />
@@ -521,6 +508,9 @@ export default function DailyExpenses() {
                 </table>
               </div>
 
+              <p className="form-hint" style={{ marginTop: '0.75rem' }}>
+                Category not in the list? An admin can add it in Master Data → Expense Categories.
+              </p>
               <div className="form-actions">
                 <button type="button" className="btn btn-outline" onClick={() => setIsAddOpen(false)}>Cancel</button>
                 <button type="submit" className="btn btn-primary" disabled={saving}>Save Expenses</button>
@@ -545,7 +535,11 @@ export default function DailyExpenses() {
               </div>
               <div className="form-group">
                 <label className="form-label">Category *</label>
-                <input className="form-control" list="expense-categories" required value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value })} />
+                <select className="form-control" required value={editing.category} onChange={(e) => setEditing({ ...editing, category: e.target.value })}>
+                  <option value="">Select category</option>
+                  {/* keep an entry's old category selectable even if it was removed from Master Data */}
+                  {(categories.includes(editing.category) || !editing.category ? categories : [editing.category, ...categories]).map(c => <option key={c} value={c}>{c}</option>)}
+                </select>
               </div>
               <div className="form-group">
                 <label className="form-label">Description</label>

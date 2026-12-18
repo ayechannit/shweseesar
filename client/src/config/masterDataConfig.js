@@ -98,5 +98,13 @@ export const masterDataConfig = {
       { name: 'ultrasound_commission', label: 'Ultrasound Commission', type: 'number', required: true },
       { name: 'xray_commission', label: 'X-Ray Commission', type: 'number', required: true },
     ]
+  },
+  expense_categories: {
+    title: 'Expense Categories',
+    table: 'expense_categories',
+    fields: [
+      { name: 'name', label: 'Category Name', type: 'text', required: true },
+      { name: 'description', label: 'Description', type: 'text', required: false },
+    ]
   }
 };

@@ -179,7 +179,8 @@ export default function MasterDataPage({ type }) {
         handleCloseModal();
         fetchData(currentPage);
       } else {
-        console.error('Failed to save record');
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || 'Failed to save record');
       }
     } catch (error) {
       console.error('Error saving record', error);
@@ -202,7 +203,8 @@ export default function MasterDataPage({ type }) {
           fetchData(currentPage);
         }
       } else {
-        console.error('Failed to delete record');
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || 'Failed to delete record');
       }
     } catch (error) {
       console.error('Error deleting record', error);
