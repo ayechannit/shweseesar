@@ -32,6 +32,7 @@ import StockBalanceReport from './pages/Reports/StockBalanceReport';
 import ClinicReferralTransaction from './pages/Referral/ClinicReferralTransaction';
 import VoucherSettings from './pages/MasterData/VoucherSettings';
 import PatientDashboard from './pages/Tca/TcaDashboard';
+import DailyExpenses from './pages/Expenses/DailyExpenses';
 
 function App() {
   return (
@@ -50,6 +51,7 @@ function App() {
             <Route path="/clinic-referral-transactions" element={<ProtectedRoute requiredPermission="access_clinic_referrals"><ClinicReferralTransaction /></ProtectedRoute>} />
             
             <Route path="/stock" element={<ProtectedRoute requiredPermission="access_inventory"><StockManagement /></ProtectedRoute>} />
+            <Route path="/expenses" element={<ProtectedRoute requiredPermission="access_daily_expenses"><DailyExpenses /></ProtectedRoute>} />
             <Route path="/purchases" element={<ProtectedRoute requiredPermission="access_purchases"><PurchaseManagement /></ProtectedRoute>} />
             <Route path="/pricing" element={<ProtectedRoute requiredPermission="access_price_list"><PricingManagement /></ProtectedRoute>} />
             <Route path="/gp-packages" element={<ProtectedRoute requiredPermission="access_gp_packages"><GPPackageManagement /></ProtectedRoute>} />

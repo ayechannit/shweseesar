@@ -299,6 +299,190 @@ app.delete('/api/master-data/:table/:id', authenticateToken, validateTable, asyn
   }
 });
 
+// --- Daily Expenses Routes ---
+// Clinic spending that is not a stock purchase: clinic-use items, CF fees paid back, utilities, etc.
+// The table is created on first use (and at startup) from migrate-daily-expenses.sql.
+let expensesTableReady = null;
+const ensureExpensesTable = () => {
+  if (!expensesTableReady) {
+    const sql = fs.readFileSync(path.join(__dirname, 'migrate-daily-expenses.sql'), 'utf8');
+    expensesTableReady = db.query(sql).catch(err => { expensesTableReady = null; throw err; });
+  }
+  return expensesTableReady;
+};
+const canExpenses = authorize(['access_daily_expenses']);
+
+// Shared WHERE clause for list / summary: ?from_date, ?to_date, ?category, ?search
+const expenseFilters = (q) => {
+  const where = ['e.is_active = true'];
+  const params = [];
+  if (q.from_date) { params.push(q.from_date); where.push(`e.expense_date >= $${params.length}`); }
+  if (q.to_date) { params.push(q.to_date); where.push(`e.expense_date <= $${params.length}`); }
+  if (q.category) { params.push(q.category); where.push(`e.category = $${params.length}`); }
+  if (q.search && q.search.trim()) {
+    params.push(`%${q.search.trim()}%`);
+    const p = `$${params.length}`;
+    where.push(`(e.description ILIKE ${p} OR e.paid_to ILIKE ${p} OR e.notes ILIKE ${p} OR e.category ILIKE ${p})`);
+  }
+  return { where: 'WHERE ' + where.join(' AND '), params };
+};
+
+const cleanExpense = (row) => {
+  const amount = parseFloat(row.amount);
+  return {
+    category: (row.category || '').trim(),
+    description: (row.description || '').trim() || null,
+    paid_to: (row.paid_to || '').trim() || null,
+    amount,
+    notes: (row.notes || '').trim() || null,
+  };
+};
+const expenseError = (e) => {
+  if (!e.category) return 'Category is required';
+  if (!Number.isFinite(e.amount) || e.amount <= 0) return 'Amount must be greater than 0';
+  return null;
+};
+
+// GET: list expenses (paginated; limit=all returns every row for export) with totals
+app.get('/api/expenses', authenticateToken, canExpenses, async (req, res) => {
+  try {
+    await ensureExpensesTable();
+    const { where, params } = expenseFilters(req.query);
+    const all = req.query.limit === 'all';
+    const page = parseInt(req.query.page) || 1;
+    const limit = all ? null : (parseInt(req.query.limit) || 20);
+
+    const [countRes, byCatRes, byDayRes] = await Promise.all([
+      db.query(`SELECT COUNT(*)::int AS count, COALESCE(SUM(e.amount), 0) AS total FROM daily_expenses e ${where}`, params),
+      db.query(`SELECT e.category, COUNT(*)::int AS count, SUM(e.amount) AS total
+                FROM daily_expenses e ${where} GROUP BY e.category ORDER BY SUM(e.amount) DESC`, params),
+      db.query(`SELECT e.expense_date, COUNT(*)::int AS count, SUM(e.amount) AS total
+                FROM daily_expenses e ${where} GROUP BY e.expense_date ORDER BY e.expense_date DESC`, params),
+    ]);
+
+    let sql = `SELECT e.*, cu.username AS created_by_name
+               FROM daily_expenses e LEFT JOIN users cu ON cu.id = e.created_by
+               ${where} ORDER BY e.expense_date DESC, e.id DESC`;
+    const listParams = [...params];
+    if (!all) {
+      listParams.push(limit, (page - 1) * limit);
+      sql += ` LIMIT $${listParams.length - 1} OFFSET $${listParams.length}`;
+    }
+    const result = await db.query(sql, listParams);
+
+    const total = countRes.rows[0].count;
+    res.json({
+      data: result.rows,
+      total,
+      page,
+      limit: limit || total,
+      totalPages: all ? 1 : Math.max(1, Math.ceil(total / limit)),
+      summary: {
+        total_amount: parseFloat(countRes.rows[0].total) || 0,
+        by_category: byCatRes.rows.map(r => ({ category: r.category, count: r.count, total: parseFloat(r.total) || 0 })),
+        by_day: byDayRes.rows.map(r => ({ expense_date: r.expense_date, count: r.count, total: parseFloat(r.total) || 0 })),
+      },
+    });
+  } catch (err) {
+    console.error('EXPENSES GET ERROR:', err);
+    res.status(500).json({ error: 'Failed to load expenses', details: err.message });
+  }
+});
+
+// GET: categories already used (for the category suggestions)
+app.get('/api/expenses/categories', authenticateToken, canExpenses, async (req, res) => {
+  try {
+    await ensureExpensesTable();
+    const r = await db.query(`SELECT DISTINCT category FROM daily_expenses WHERE is_active = true ORDER BY category`);
+    res.json(r.rows.map(x => x.category));
+  } catch (err) {
+    console.error('EXPENSE CATEGORIES ERROR:', err);
+    res.status(500).json({ error: 'Failed to load categories' });
+  }
+});
+
+// POST: add one or more expenses for one date. Body: { expense_date, items: [{ category, description, paid_to, amount, notes }] }
+app.post('/api/expenses', authenticateToken, canExpenses, async (req, res) => {
+  const expenseDate = req.body.expense_date;
+  const items = Array.isArray(req.body.items) ? req.body.items : [req.body];
+  if (!expenseDate || !/^\d{4}-\d{2}-\d{2}$/.test(expenseDate)) {
+    return res.status(400).json({ error: 'A valid expense date is required' });
+  }
+  const rows = items.map(cleanExpense);
+  if (rows.length === 0) return res.status(400).json({ error: 'Add at least one expense' });
+  for (let i = 0; i < rows.length; i++) {
+    const msg = expenseError(rows[i]);
+    if (msg) return res.status(400).json({ error: rows.length > 1 ? `Row ${i + 1}: ${msg}` : msg });
+  }
+
+  let client;
+  try {
+    await ensureExpensesTable();
+    client = await db.pool.connect();
+    await client.query('BEGIN');
+    const saved = [];
+    for (const r of rows) {
+      const ins = await client.query(
+        `INSERT INTO daily_expenses (expense_date, category, description, paid_to, amount, notes, created_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING *`,
+        [expenseDate, r.category, r.description, r.paid_to, r.amount, r.notes, req.user.id]
+      );
+      saved.push(ins.rows[0]);
+    }
+    await client.query('COMMIT');
+    res.status(201).json({ data: saved });
+  } catch (err) {
+    if (client) await client.query('ROLLBACK').catch(() => {});
+    console.error('EXPENSES POST ERROR:', err);
+    res.status(500).json({ error: 'Failed to save expenses', details: err.message });
+  } finally {
+    if (client) client.release();
+  }
+});
+
+// PUT: edit one expense
+app.put('/api/expenses/:id', authenticateToken, canExpenses, async (req, res) => {
+  const r = cleanExpense(req.body);
+  const expenseDate = req.body.expense_date;
+  if (!expenseDate || !/^\d{4}-\d{2}-\d{2}$/.test(expenseDate)) {
+    return res.status(400).json({ error: 'A valid expense date is required' });
+  }
+  const msg = expenseError(r);
+  if (msg) return res.status(400).json({ error: msg });
+  try {
+    await ensureExpensesTable();
+    const result = await db.query(
+      `UPDATE daily_expenses
+       SET expense_date = $1, category = $2, description = $3, paid_to = $4, amount = $5, notes = $6,
+           updated_by = $7, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $8 AND is_active = true RETURNING *`,
+      [expenseDate, r.category, r.description, r.paid_to, r.amount, r.notes, req.user.id, req.params.id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Expense not found' });
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error('EXPENSES PUT ERROR:', err);
+    res.status(500).json({ error: 'Failed to update expense', details: err.message });
+  }
+});
+
+// DELETE: soft delete one expense
+app.delete('/api/expenses/:id', authenticateToken, canExpenses, async (req, res) => {
+  try {
+    await ensureExpensesTable();
+    const result = await db.query(
+      `UPDATE daily_expenses SET is_active = false, updated_by = $1, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $2 AND is_active = true RETURNING id`,
+      [req.user.id, req.params.id]
+    );
+    if (result.rows.length === 0) return res.status(404).json({ error: 'Expense not found' });
+    res.json({ id: result.rows[0].id });
+  } catch (err) {
+    console.error('EXPENSES DELETE ERROR:', err);
+    res.status(500).json({ error: 'Failed to delete expense' });
+  }
+});
+
 // --- Clinic Referral Transactions Routes ---
 
 // GET: All clinic referral transactions
@@ -4677,6 +4861,7 @@ app.get('/api/notifications/alerts', authenticateToken, async (req, res) => {
 if (require.main === module) {
   // Start request timing (instruments DB queries, creates api_request_logs if missing). Never blocks startup.
   requestLog.init(db.pool).catch(err => console.warn('[API LOG] init failed:', err.message));
+  ensureExpensesTable().catch(err => console.warn('[EXPENSES] table setup failed:', err.message));
   app.listen(PORT, () => {
     console.log(`Server running on port ${PORT}`);
   });

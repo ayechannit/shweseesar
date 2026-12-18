@@ -4,7 +4,7 @@ import {
   Users, UserPlus, Stethoscope, HeartPulse, Truck, Share2, 
   Menu, X, Database, ChevronDown, ChevronRight, Monitor, 
   Package, Tags, FileText, FlaskConical, DollarSign, 
-  LayoutDashboard, BarChart3, Settings, Bell, Search, ShoppingBag, Layout, CreditCard, Percent, TrendingUp, Activity, ShoppingCart, Calendar, LogOut, UserCog, User
+  LayoutDashboard, BarChart3, Settings, Bell, Search, ShoppingBag, Layout, CreditCard, Percent, TrendingUp, Activity, ShoppingCart, Calendar, LogOut, UserCog, User, Wallet
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -80,6 +80,7 @@ export default function DashboardLayout() {
             <span className="section-label">Operations</span>
             {renderSidebarLink('/stock', <Package size={20} />, 'Inventory', 'access_inventory')}
             {renderSidebarLink('/purchases', <ShoppingBag size={20} />, 'Purchases', 'access_purchases')}
+            {renderSidebarLink('/expenses', <Wallet size={20} />, 'Daily Expenses', 'access_daily_expenses')}
             {renderSidebarLink('/pricing', <Tags size={20} />, 'Price List', 'access_price_list')}
             {renderSidebarLink('/gp-packages', <Layout size={20} />, 'GP Packages', 'access_gp_packages')}
             {renderSidebarLink('/laboratory-investigations', <FlaskConical size={20} />, 'Laboratory', 'access_laboratory')}

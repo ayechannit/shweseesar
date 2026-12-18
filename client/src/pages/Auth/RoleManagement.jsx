@@ -13,6 +13,7 @@ const AVAILABLE_PERMISSIONS = [
   // Operations
   { id: 'access_inventory', label: 'Operations: Access Inventory' },
   { id: 'access_purchases', label: 'Operations: Access Purchases' },
+  { id: 'access_daily_expenses', label: 'Operations: Access Daily Expenses' },
   { id: 'access_price_list', label: 'Operations: Access Price List' },
   { id: 'access_gp_packages', label: 'Operations: Access GP Packages' },
   { id: 'access_laboratory', label: 'Operations: Access Laboratory' },
